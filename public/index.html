@@ -293,7 +293,7 @@ const DN=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
 /* ---------- réglages (tout est paramétrable) ---------- */
 const DEF={appName:'Daily',team:'',home:'jour',modules:{semaine:true,clients:true,paiements:true,process:true},
  reviewDay:5,rdvTime:'09:30',rdvDays:[1,2,3,4,5],autoCarry:true,lastCarry:'',columns:'3',
- colLabels:{y:'Hier · Bilan',t:"Aujourd'hui",n:'Demain · Projection'},
+ colLabels:{y:'Bilan',t:"Aujourd'hui",n:'Projection'},
  reviewFields:[{id:'prio',label:'Priorités de la semaine prochaine'},{id:'stop',label:'On arrête'},{id:'notes',label:'Notes'}],
  goal:100,units:'appels, €, posts, rdv, devis',
  kinds:[{id:'prospect',label:'Prospect'},{id:'client',label:'Client'}],fields:[],
@@ -302,7 +302,7 @@ const DEF={appName:'Daily',team:'',home:'jour',modules:{semaine:true,clients:tru
  theme:'auto',accent:'#2f6bff',density:'comfort',syncSec:20,cache:true};
 const OBJ=['modules','colLabels','labels','payLabels'];
 function cfg(){const raw=S.config.main||{},c=Object.assign({},DEF,raw);OBJ.forEach(k=>c[k]=Object.assign({},DEF[k],raw[k]));
- ['rdvDays','reviewFields','kinds'].forEach(k=>{if(!Array.isArray(c[k])||!c[k].length)c[k]=DEF[k]});if(!Array.isArray(c.fields))c.fields=[];return c}
+ ['rdvDays','reviewFields','kinds'].forEach(k=>{if(!Array.isArray(c[k])||!c[k].length)c[k]=DEF[k]});if(!Array.isArray(c.fields))c.fields=[];['y','n'].forEach(x=>{const v=String(c.colLabels[x]);if(v.includes('·'))c.colLabels[x]=v.split('·').pop().trim()||DEF.colLabels[x]});return c}
 const setCfg=(patch,noRender)=>{save('config','main',Object.assign(clone(S.config.main),patch));applyTheme();if(!noRender)render()};
 const STK=[['invalide','r'],['attente','o'],['valide','g']];
 const SL=k=>cfg().labels[k]||k;
@@ -385,19 +385,25 @@ function taskRow(id,t){const p=pctOf(t);
  return `<div class="tk ${t.done?'done':''} ${t.tag||''}"><button class="ck" data-act="tk-toggle" data-id="${esc(id)}" aria-label="${t.done?'Marquer à faire':'Marquer fait'}">${t.done?ic('check',14,';stroke-width:2.6'):''}</button>
  <button class="tx" data-act="tk-open" data-id="${esc(id)}">${esc(t.text)}</button>${t.tag==='prio'?`<span style="color:var(--ot)" title="Prioritaire">${ic('prio',18)}</span>`:''}
  ${t.measurable?`<span class="ms">${ic('target',15)}<input type="number" inputmode="decimal" data-res="${esc(id)}" value="${esc(t.result??'')}" placeholder="0" aria-label="Réalisé">/ ${esc(t.target||'?')} ${esc(t.unit||'')}<b class="pct ${pcls(p)}">${p==null?'':p+'%'}</b></span>`:''}</div>`}
-function dayCol(k,label,isToday,first){const ts=tasksOn(k),done=ts.filter(([,t])=>t.done).length,undone=ts.length-done;
- return `<section class="card ${isToday?'today':''}" ${isToday?'style="box-shadow:0 0 0 2px var(--ink),var(--sh)"':''}><div class="dh"><div style="flex:1"><h2>${esc(label)}</h2><small>${esc(fmt(k,{weekday:'long',day:'numeric'}))}</small></div>${ring(ts.length?done/ts.length*100:0,done+'/'+ts.length+' faites')}</div>
- ${ts.length?ts.map(([id,t])=>taskRow(id,t)).join(''):`<div class="empty">${isToday?'Rien encore. Ajoutez la première tâche.':'Rien de prévu.'}</div>`}
+const dOff=k=>Math.round((pd(k)-pd(today()))/864e5);
+const cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
+function relDay(k){const d=dOff(k);if(d===0)return "Aujourd'hui";if(d===-1)return 'Hier';if(d===1)return 'Demain';if(d===-2)return 'Avant-hier';if(d===2)return 'Après-demain';
+ const n=cap(fmt(k,{weekday:'long'}));return Math.abs(d)<7?n:n+' '+pd(k).getDate()+(ym(k)!==ym(today())?' '+fmt(k,{month:'short'}):'')}
+const ago=k=>{const d=dOff(k);return d===0?"aujourd'hui":d<0?`il y a ${-d} jour${d<-1?'s':''}`:`dans ${d} jour${d>1?'s':''}`};
+function colTitle(k){const L=cfg().colLabels,d=dOff(k);return d===0?L.t:relDay(k)+' · '+(d<0?L.y:L.n)}
+function dayCol(k,isFocus,first,focus){const isToday=k===today(),label=colTitle(k);const ts=tasksOn(k),done=ts.filter(([,t])=>t.done).length,undone=ts.length-done;
+ return `<section class="card ${isFocus?'today':''}" ${isFocus?'style="box-shadow:0 0 0 2px var(--ink),var(--sh)"':''}><div class="dh"><div style="flex:1"><h2>${esc(label)}</h2><small>${esc(fmt(k,{weekday:'long',day:'numeric',month:'long'}))}${Math.abs(dOff(k))>2?' · '+esc(ago(k)):''}</small></div>${ring(ts.length?done/ts.length*100:0,done+'/'+ts.length+' faites')}</div>
+ ${ts.length?ts.map(([id,t])=>taskRow(id,t)).join(''):`<div class="empty">${isToday?'Rien encore. Ajoutez la première tâche.':dOff(k)<0?'Rien n\'a été noté ce jour-là.':'Rien de prévu pour l\'instant.'}</div>`}
  <label class="add">${ic('plus',18)}<input data-add="${k}" data-k="add-${k}" placeholder="Ajouter une tâche" aria-label="Ajouter une tâche pour ${esc(fmt(k))}"></label>
- ${first&&undone?`<button class="lnk" data-act="tk-carry" data-from="${k}" >Reporter ${undone>1?'les '+undone+' tâches non faites':'la tâche non faite'} →</button>`:''}</section>`}
+ ${first&&undone&&focus>=today()?`<button class="lnk" data-act="tk-carry" data-from="${k}">Reporter ${undone>1?'les '+undone+' tâches non faites':'la tâche non faite'} vers ${focus===today()?'aujourd\'hui':esc(relDay(focus).toLowerCase())} →</button>`:''}</section>`}
 function vJour(){if(!ui.day)ui.day=today();const k=ui.day,isT=k===today(),c=cfg(),rev_=pd(k).getDay()===+c.reviewDay,alerts=c.modules.paiements?[...overdue(),...dueSoon()]:[];const L=c.colLabels;
- return `<div class="top"><div><div class="eyebrow">${esc(fmt(k))} · rdv à ${esc(c.rdvTime)}${isRdv(k)?'':' · pas de rdv ce jour'}</div><h1>${isT?'Rdv du jour':'Rdv du '+esc(fmt(k,{day:'numeric',month:'long'}))}</h1></div>
- <div class="row"><div class="step"><button data-act="day" data-n="-1" aria-label="Rdv précédent">‹</button><button data-act="day" data-n="0">Aujourd'hui</button><button data-act="day" data-n="1" aria-label="Rdv suivant">›</button></div>
+ return `<div class="top"><div><div class="eyebrow">${esc(cap(fmt(k)))} · ${isT?'rdv à '+esc(c.rdvTime):esc(ago(k))}${isRdv(k)?'':' · pas de rdv ce jour'}</div><h1>${isT?'Rdv du jour':'Rdv '+(dOff(k)<0?'du ':'prévu ')+esc(fmt(k,{weekday:'long',day:'numeric'}))}</h1></div>
+ <div class="row"><div class="step"><button data-act="day" data-n="-1" aria-label="Rdv précédent">‹</button><button data-act="day" data-n="0" ${isT?'':'style="color:var(--sig)"'}>${isT?'Aujourd\'hui':'Revenir à aujourd\'hui'}</button><button data-act="day" data-n="1" aria-label="Rdv suivant">›</button></div>
  <button class="btn hide-m" data-act="focus-add">Nouvelle tâche <span class="kbd">N</span></button></div></div>
- ${rev_&&c.modules.semaine?`<div class="banner"><span>C'est le jour du récap de la semaine.</span><a href="#semaine" class="lnk" style="color:inherit">Ouvrir le récap →</a></div>`:''}
- <div class="days ${c.columns==='1'?'one':''}">${c.columns==='1'?dayCol(k,isT?L.t:'Ce jour',true):dayCol(stepRdv(k,-1),L.y,false,true)+dayCol(k,isT?L.t:'Ce jour',true)+dayCol(stepRdv(k,1),L.n)}</div>
+ ${rev_&&c.modules.semaine?`<div class="banner"><span>${isT?'C\'est le jour du récap de la semaine.':dOff(k)<0?'Ce jour-là, c\'était le récap de la semaine.':'Ce jour-là, ce sera le récap de la semaine.'}</span><a href="#semaine" data-act="open-week" data-d="${k}" class="lnk" style="color:inherit">${isT?'Ouvrir le récap':'Voir ce récap'} →</a></div>`:''}
+ <div class="days ${c.columns==='1'?'one':''}">${c.columns==='1'?dayCol(k,true,false,k):dayCol(stepRdv(k,-1),false,true,k)+dayCol(k,true,false,k)+dayCol(stepRdv(k,1),false,false,k)}</div>
  ${alerts.length?`<section class="card" style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">${ic('payer')}<h2 style="font-size:16px;margin-right:4px">À relancer</h2>${alerts.slice(0,6).map(({p,o})=>{const s=occState(p,o)==='retard';return `<a href="#paiements" class="chip pill ${s?'r':'o'}" style="text-decoration:none;height:34px"><span class="dot"></span>${esc(p.title||'Sans titre')}${S.clients[p.clientId]?' · '+esc(S.clients[p.clientId].name):''} · ${esc(eur(p.amount)||rangeTxt(o))}${s?' · en retard':''}</a>`}).join('')}</section>`:''}
- <section class="card" style="margin-top:14px"><label class="T" for="note" style="font-weight:700;font-size:18px">Notes du rdv</label><textarea id="note" class="f" style="margin-top:10px" data-note="${k}" placeholder="Décisions, blocages, idées…">${esc(S.notes[k]?.text||'')}</textarea></section>`}
+ <section class="card" style="margin-top:14px"><label class="T" for="note" style="font-weight:700;font-size:18px">Notes du rdv${isT?'':' · '+esc(fmt(k,{weekday:'long',day:'numeric'}))}</label><textarea id="note" class="f" style="margin-top:10px" data-note="${k}" placeholder="Décisions, blocages, idées…">${esc(S.notes[k]?.text||'')}</textarea></section>`}
 function addTask(d,inp){const v=inp.value.trim();if(!v)return;save('tasks',uid(),{text:v,date:d,created:Date.now()});inp.value='';render()}
 function openTask(id){const t=S.tasks[id];if(!t)return;const units=cfg().units.split(',').map(x=>x.trim()).filter(Boolean);
  const o=sheet(`<div class="ph"><h2>Tâche</h2><button class="btn sm" data-close>OK</button></div>
@@ -613,7 +619,7 @@ function vReglages(){const c=cfg(),W=['L','M','M','J','V','S','D'],WI=[1,2,3,4,5
  ${sec('rdv','Rdv & récap',row('Jours de rdv','« Hier » et « Demain » sautent les jours sans rdv (vendredi → lundi).',`<div class="wdays">${WI.map((d,i)=>`<button data-rdvday="${d}" class="${c.rdvDays.includes(d)?'on':''}" aria-pressed="${c.rdvDays.includes(d)}" aria-label="${DN[d]}">${W[i]}</button>`).join('')}</div>`)
   +row('Jour du récap de la semaine',`La semaine se termine le ${DN[c.reviewDay]}.`,`<div class="wdays">${WI.map((d,i)=>`<button data-cseg="reviewDay" data-v="${d}" class="${+c.reviewDay===d?'on':''}" aria-label="${DN[d]}">${W[i]}</button>`).join('')}</div>`)
   +row('Heure du rdv','',`<input class="f" type="time" data-cin="rdvTime" value="${esc(c.rdvTime)}" aria-label="Heure du rdv">`)
-  +row('Noms des colonnes','',`<div class="row" style="flex:1 1 360px">${obj('colLabels','y',c.colLabels.y,'Colonne d\'avant')}${obj('colLabels','t',c.colLabels.t,'Colonne du jour')}${obj('colLabels','n',c.colLabels.n,'Colonne d\'après')}</div>`)
+  +row('Mots des colonnes','Pour un jour passé · pour aujourd\'hui · pour un jour à venir. Le jour s\'ajoute devant : « Hier · Bilan », « Mardi · Bilan », « Demain · Projection ».',`<div class="row" style="flex:1 1 360px">${obj('colLabels','y',c.colLabels.y,'Jour passé')}${obj('colLabels','t',c.colLabels.t,'Aujourd\'hui')}${obj('colLabels','n',c.colLabels.n,'Jour à venir')}</div>`)
   +row('Reporter tout seul les tâches non faites','Chaque jour de rdv, ce qui reste du rdv précédent arrive (sauf les tâches inutiles).',sw('autoCarry',c.autoCarry))
   +`<div class="sr" style="flex-wrap:wrap"><div class="l">Champs de décision du récap<span>Les questions qu'on se pose chaque semaine.</span></div>${list('reviewFields',c.reviewFields)}</div>`)}
  ${sec('taches','Tâches',row('Colonnes du rdv','',seg('columns',[['3','Avant · Jour · Après'],['1','Le jour seul']],c.columns))
@@ -709,7 +715,8 @@ R.addEventListener('click',e=>{
  const ac=e.target.closest('[data-accent]');if(ac){setCfg({accent:ac.dataset.accent});return}
  const ex=e.target.closest('[data-exp]');if(ex){doExport(ex.dataset.exp);return}
  const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,a=b.dataset.act;
- if(a==='day'){const n=+b.dataset.n;ui.day=n?stepRdv(ui.day||today(),n):today();render()}
+ if(a==='open-week'){ui.wk=weekEnd(b.dataset.d)}
+ else if(a==='day'){const n=+b.dataset.n;ui.day=n?stepRdv(ui.day||today(),n):today();render()}
  else if(a==='focus-add')document.querySelector(`[data-add="${ui.day}"]`)?.focus();
  else if(a==='tk-toggle'){save('tasks',id,Object.assign(clone(S.tasks[id]),{done:!S.tasks[id].done}));render()}
  else if(a==='tk-open')openTask(id);
