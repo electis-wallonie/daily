@@ -1,0 +1,21 @@
+{
+  "name": "daily",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Daily — rdv quotidien, récap hebdo, CRM, paiements et process. Cloudflare Pages + D1 + Access, pensé pour l'offre gratuite.",
+  "scripts": {
+    "dev": "wrangler pages dev --port 8788",
+    "db:create": "wrangler d1 create daily-db",
+    "db:migrate": "wrangler d1 migrations apply daily-db --remote",
+    "db:migrate:local": "wrangler d1 migrations apply daily-db --local",
+    "db:seed": "wrangler d1 execute daily-db --remote --file=scripts/seed.sql",
+    "db:seed:local": "wrangler d1 execute daily-db --local --file=scripts/seed.sql",
+    "configure": "node scripts/configure.mjs",
+    "deploy": "wrangler pages deploy",
+    "check": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  },
+  "engines": { "node": ">=20" }
+}

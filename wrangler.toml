@@ -1,0 +1,17 @@
+# Daily — configuration Cloudflare Pages
+# Les valeurs REMPLACEZ_… sont renseignées par vous (ou par le workflow GitHub, via ses secrets).
+name = "daily"
+pages_build_output_dir = "./public"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "daily-db"
+database_id = "REMPLACEZ_PAR_L_ID_DE_LA_BASE"
+migrations_dir = "migrations"
+
+[vars]
+ACCESS_TEAM_DOMAIN = "REMPLACEZ.cloudflareaccess.com"
+ACCESS_AUD = "REMPLACEZ_PAR_L_AUD_TAG"
+# Emails autorisés à « tout remplacer » lors d'un import (séparés par des virgules). Vide = tout le monde.
+ADMIN_EMAILS = ""
