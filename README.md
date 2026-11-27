@@ -112,6 +112,12 @@ npm run db:seed        # facultatif : données d'exemple
 npm run deploy
 ```
 
+## Aperçu sans serveur (GitHub Pages)
+
+Pour voir l'app avant de la déployer, activez GitHub Pages sur ce dépôt (Settings › Pages › branche `main`, dossier `/`). La racine redirige vers `public/`. Sans API, l'app passe en **aperçu** : on y trouve la page de connexion, toutes les rubriques et des données d'exemple, enregistrées dans le navigateur.
+
+> Un site GitHub Pages est **public et sans protection**. Il sert seulement à juger le design : n'y saisissez pas de vraies données. La vraie connexion, réservée aux emails de l'équipe, est assurée par Cloudflare Access une fois l'app déployée sur Cloudflare.
+
 ## Développer en local
 
 ```bash
@@ -121,7 +127,7 @@ npm run db:seed:local
 npm run dev                        # http://localhost:8788
 ```
 
-Ouverte sans le serveur (fichier seul), l'app passe en **mode démo** : les données restent alors dans le navigateur.
+Ouverte sans le serveur, l'app passe en **aperçu** (voir plus haut).
 
 ## Structure
 

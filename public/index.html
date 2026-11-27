@@ -189,6 +189,17 @@ select.f{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='
 .toast button{background:#3a3a40;color:#fff;font-weight:700;padding:0 12px;height:34px;border-radius:9px}
 .banner{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;background:var(--btn);color:var(--btnt);border-radius:18px;padding:14px 18px;margin-bottom:16px;font-weight:600}
 .banner a{color:inherit}
+.login{display:flex;flex-wrap:wrap;min-height:100vh;background:var(--bg)}
+.lhero{flex:1 1 420px;background:#141416;color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+.lhero h1{font-size:clamp(34px,4.4vw,52px);max-width:480px;color:#fff}
+.lstat{display:flex;flex-direction:column;gap:9px;font-size:14px;color:#a1a1aa}
+.lstat span{display:flex;align-items:center;gap:8px}
+.lform{flex:1 1 420px;display:flex;align-items:center;justify-content:center;padding:48px 24px}
+.lform form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}
+.lform h2{font-size:34px;font-weight:800;letter-spacing:-.03em}
+.lform .f{background:var(--card);box-shadow:inset 0 0 0 1px var(--edge);height:48px}
+.lnote{display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:var(--soft);font-size:13px;color:var(--ink2);line-height:1.45}
+@media(max-width:700px){.lhero{padding:32px 24px;gap:22px;flex-basis:100%}.lhero .lring{display:none}.lform{padding:28px 20px 40px}}
 .gate{min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center}
 @keyframes up{from{transform:translateY(24px);opacity:0}}
 @keyframes fd{from{opacity:0}}
@@ -331,7 +342,7 @@ function loadCache(){try{const o=JSON.parse(localStorage.getItem(CK)||'null');if
 function clearCache(){try{localStorage.removeItem(CK)}catch(e){}}
 function saveLocal(){try{localStorage.setItem('daily-demo',JSON.stringify(S))}catch(e){}}
 function loadLocal(){try{const o=JSON.parse(localStorage.getItem('daily-demo')||'{}');COLS.forEach(c=>S[c]=o[c]||{})}catch(e){}}
-function setSync(st){const n=outbox.size;let cls='',t='À jour';if(mode==='local'){t='Mode démo · cet appareil'}else if(st==='off'||retry){cls='off';t=n?`Hors ligne · ${n} en attente`:'Hors ligne'}else if(n||flushing){cls='busy';t='Enregistrement…'}
+function setSync(st){const n=outbox.size;let cls='',t='À jour';if(mode==='local'){t='Aperçu · ce navigateur'}else if(st==='off'||retry){cls='off';t=n?`Hors ligne · ${n} en attente`:'Hors ligne'}else if(n||flushing){cls='busy';t='Enregistrement…'}
  document.querySelectorAll('[data-sync]').forEach(e=>{e.className='syncdot '+cls;e.lastChild.textContent=t})}
 const inInput=()=>{const a=document.activeElement;return a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
 function schedule(){if(inInput()||document.querySelector('.ov'))dirty=true;else render()}
@@ -631,13 +642,29 @@ function vReglages(){const c=cfg(),W=['L','M','M','J','V','S','D'],WI=[1,2,3,4,5
   <button class="xbtn" data-act="import">${ic('ul',18)}<b>Importer une sauvegarde</b><span>Fusionner ou tout remplacer</span></button></div>
   <div class="sr"><div class="l">Exporter un seul tableau (CSV)</div><div class="row" style="flex:none">${[['taches','Tâches'],['clients','Clients'],['missions','Missions'],['paiements','Paiements'],['echeances','Échéances'],['process','Process'],['notes_rdv','Notes'],['recaps','Récaps']].map(([k,l])=>`<button class="btn ghost sm" data-exp="${k}">${l}</button>`).join('')}</div></div>
   ${row('Supprimer les exemples','Retire les fiches, tâches et paiements d\'exemple.','<button class="btn dng sm" data-act="del-ex">Supprimer</button>')}`)}
- ${sec('compte','Compte',row('Connecté',esc(me||(mode==='local'?'Mode démo — données sur cet appareil':'—'))+(admin&&mode==='api'?' · administrateur':''),mode==='api'?'<a class="btn ghost sm" href="/cdn-cgi/access/logout" data-logout style="text-decoration:none">Se déconnecter</a>':'')
+ ${sec('compte','Compte',row('Connecté',esc(me||'—')+(mode==='local'?' · aperçu, données dans ce navigateur':'')+(admin&&mode==='api'?' · administrateur':''),'<a class="btn ghost sm" href="/cdn-cgi/access/logout" data-logout style="text-decoration:none">Se déconnecter</a>')
   +row('Vider la copie de cet appareil','Les données restent sur le serveur.','<button class="btn ghost sm" data-act="clear-cache">Vider</button>'))}
  </div></div>`}
 async function showStats(){const box=$('#stats');if(!box)return;if(mode!=='api'){const b=new Blob([JSON.stringify(S)]).size;box.innerHTML=`<p style="font-size:14px;color:var(--mut)">Mode démo : ${(b/1024).toFixed(1)} Ko sur cet appareil.</p>`;return}
  box.textContent='Mesure…';try{const r=await api('GET','stats'),N={tasks:'Tâches',clients:'Clients',cats:'Process',notes:'Notes',reviews:'Récaps',config:'Réglages',pays:'Paiements'};let n=0,b=0,dead=0;r.cols.forEach(x=>{n+=x.n;b+=x.bytes;dead+=x.dead});
   box.innerHTML=`<table class="ugrid"><thead><tr><th>Type</th><th>Éléments</th><th>Taille</th></tr></thead><tbody>${r.cols.map(x=>`<tr><td>${esc(N[x.col]||x.col)}</td><td>${x.n}</td><td>${(x.bytes/1024).toFixed(1)} Ko</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${n}</b></td><td><b>${(b/1024).toFixed(1)} Ko</b></td></tr></tbody></table>
   <div style="font-size:13px;color:var(--mut);margin-top:10px">${(b/1024/1024/500*100).toFixed(3)} % des 500 Mo d'une base D1 · ${dead} suppression${dead>1?'s':''} en attente de purge · ${reqs} requêtes depuis l'ouverture</div><div class="meter"><i style="width:${Math.max(.5,b/1024/1024/500*100)}%"></i></div>`}catch(e){box.textContent='Mesure impossible : '+e.message}}
+/* ---------- données d'exemple de l'aperçu (dates autour d'aujourd'hui) ---------- */
+function demoData(){const t=today(),y=stepRdv(t,-1),n=stepRdv(t,1),m=ym(t),T=Date.now();
+ S.cats={'ex-prompt':{name:'Post LinkedIn',type:'prompt',order:1,template:"Tu es un expert du contenu LinkedIn B2B. Rédige un post pour {{Client}} sur {{Sujet}}, pour {{Cible}}, sur un ton {{Ton}}. Termine par un appel à l'action et propose 3 accroches.",salons:[{id:'q1',name:'Client',hint:'Nom de la marque'},{id:'q2',name:'Sujet',hint:"Ex. lancement d'une offre"},{id:'q3',name:'Cible',hint:'Ex. dirigeants de PME'},{id:'q4',name:'Ton',hint:'Ex. direct, chaleureux'}]},
+  'ex-mission':{name:'Onboarding client',type:'mission',order:2,salons:[{id:'m1',name:'Appel de découverte'},{id:'m2',name:'Devis envoyé'},{id:'m3',name:'Contrat signé'},{id:'m4',name:'Accès & kick-off'}]},
+  'ex-site':{name:'Refonte site',type:'mission',order:3,salons:[{id:'s1',name:'Maquettes validées'},{id:'s2',name:'Contenus reçus'},{id:'s3',name:'Mise en ligne'}]}};
+ S.clients={'ex-1':{name:'Studio Lumen',company:'Studio Lumen',email:'contact@studiolumen.fr',kind:'client',notes:'Client depuis mars. Très réactif.',created:T-5,missions:[{id:'a1',catId:'ex-mission',status:'valide',checks:{m1:1,m2:1,m3:1,m4:1}},{id:'a2',catId:'ex-prompt',status:'valide',answers:{q1:'Studio Lumen'}}]},
+  'ex-2':{name:'Atelier Nord',company:'Atelier Nord',phone:'06 12 34 56 78',kind:'prospect',notes:'Budget 6 k€. Rappeler mardi après 14 h.',created:T-4,missions:[{id:'b1',catId:'ex-mission',status:'attente',checks:{m1:1,m2:1}},{id:'b2',catId:'ex-site',status:'attente'}]},
+  'ex-3':{name:'Maison Verde',company:'Maison Verde',email:'hello@maisonverde.fr',kind:'prospect',created:T-3,missions:[{id:'c1',catId:'ex-mission',status:'invalide'},{id:'c2',catId:'ex-prompt',status:'attente'}]},
+  'ex-4':{name:'Boulangerie Colin',company:'Boulangerie Colin',phone:'07 55 10 42 03',kind:'client',created:T-2,missions:[{id:'d1',catId:'ex-site',status:'valide',checks:{s1:1,s2:1,s3:1}}]},
+  'ex-5':{name:'Kiné Santé Lyon',email:'accueil@kinesante.fr',kind:'prospect',created:T-1}};
+ S.tasks={'ex-t1':{text:'Appeler les prospects',date:y,done:true,measurable:true,target:'10',result:'7',unit:'appels',created:1},'ex-t2':{text:'Envoyer le devis Atelier Nord',date:y,done:true,created:2},'ex-t3':{text:'Relancer Maison Verde',date:y,created:3},
+  'ex-t4':{text:'Publier le post LinkedIn',date:t,done:true,created:4},'ex-t5':{text:'Préparer le kick-off Studio Lumen',date:t,tag:'prio',created:5},'ex-t6':{text:'Appeler 10 prospects',date:t,measurable:true,target:'10',result:'4',unit:'appels',created:6},'ex-t7':{text:'Mettre à jour le CRM',date:t,created:7},
+  'ex-t8':{text:'Kick-off Studio Lumen, 10 h',date:n,created:8},'ex-t9':{text:'Rédiger 3 posts',date:n,measurable:true,target:'3',unit:'posts',created:9}};
+ S.pays={'ex-p1':{title:'Abonnement contenu',clientId:'ex-1',amount:'450',mode:'range',start:m+'-20',end:m+'-28',freq:'mensuel',every:1,created:1},'ex-p2':{title:'Acompte onboarding',clientId:'ex-2',amount:'1200',mode:'date',date:addD(t,-6),created:2},
+  'ex-p3':{title:'Site vitrine — solde',clientId:'ex-4',amount:'1800',mode:'date',date:m+'-05',occ:{once:'paye'},created:3},'ex-p4':{title:'Shooting photo',clientId:'ex-3',amount:'450',mode:'date',date:addD(t,6),created:4}};
+ S.notes={[t]:{text:'Kick-off jeudi matin. En attente du retour de Maison Verde.'}};S.reviews={};saveLocal()}
 /* ================= COQUE ================= */
 const TABS={jour:['Journée','jour',vJour],semaine:['Semaine','semaine',vSemaine],clients:['Clients','clients',vClients],paiements:['À payer','payer',vPay],process:['Process','process',vProcess],reglages:['Réglages','reglages',vReglages]};
 const visible=k=>k==='jour'||k==='reglages'||cfg().modules[k];
@@ -651,8 +678,18 @@ function shell(){const t=tab(),c=cfg(),late=c.modules.paiements?overdue().length
  <div style="flex:1;min-width:0"><div class="mtop"><div class="logo" style="padding:0">${LOGO(26)}${esc(c.appName)}</div><div class="row"><div class="syncdot" data-sync style="padding:0"><i></i><span></span></div><a class="ib" href="#reglages" aria-label="Réglages" style="background:var(--card);color:var(--ink)">${ic('reglages')}</a></div></div>
  <main id="view">${TABS[t][2]()}</main></div>
  <nav class="tabs" aria-label="Rubriques">${tabs.map(([k,[l,i]])=>`<a class="${t===k?'on':''}" href="#${k}">${ic(i)}${l}</a>`).join('')}</nav></div>`}
-function gate(){return `<div class="gate"><div style="max-width:420px">${LOGO(56)}<h1 style="margin-top:18px">Connexion requise</h1><p style="color:var(--mut);font-size:16px">Votre session a expiré ou l'accès n'est pas encore configuré. Reconnectez-vous avec votre email professionnel.</p><a class="btn" href="/" style="text-decoration:none;justify-content:center;width:100%;height:48px">Se reconnecter</a></div></div>`}
-function render(){if(mode==='gate'){$('#root').innerHTML=gate();return}
+function gate(){const demo=mode==='login';return `<div class="login"><section class="lhero"><div class="logo" style="padding:0;color:#fff"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M16 7.5a8.5 8.5 0 1 1-8.5 8.5" stroke="#141416" stroke-width="3.2" fill="none" stroke-linecap="round"/><circle cx="7.5" cy="16" r="2.4" fill="#2f6bff"/></svg>${esc(cfg().appName)}</div>
+ <div style="display:flex;flex-direction:column;gap:28px"><div class="row lring" style="gap:16px;flex-wrap:nowrap"><svg width="110" height="110" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#2a2a2f" stroke-width="3.4"/><circle cx="20" cy="20" r="16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(-90 20 20)"/><circle cx="4" cy="20" r="2.4" fill="#2f6bff"/></svg>
+ <div class="lstat"><span><i class="dot g"></i>Les tâches du jour, cochées en direct</span><span><i class="dot o"></i>Les clients en cours, en un coup d'œil</span><span><i class="dot r"></i>Les paiements à relancer, sans oubli</span></div></div>
+ <h1>Le rdv de l'équipe, prêt avant le café.</h1></div><div style="font-size:13px;color:#8e8e96">Outil interne · accès réservé à l'équipe</div></section>
+ <main class="lform"><form id="login-form" novalidate><h2>${demo?'Connexion':'Session expirée'}</h2>
+ <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">${demo?'Entrez votre email professionnel pour ouvrir l\'espace de l\'équipe.':'Pour votre sécurité, reconnectez-vous avec votre email professionnel.'}</p>
+ ${demo?`<label class="lb" for="lem" style="margin:0">Email</label><input id="lem" class="f" type="email" autocomplete="email" placeholder="prenom@entreprise.fr" required>
+ <button class="btn" type="submit" style="height:48px;justify-content:center">Entrer</button>
+ <div class="lnote">${ic('inutile',18,';color:var(--ot);margin-top:1px')}<span><b>Version d'aperçu.</b> Cette page est hébergée sans serveur (GitHub Pages) : rien n'y est protégé et les données restent dans ce navigateur. Une fois sur Cloudflare, l'accès est verrouillé par Cloudflare Access : seuls les emails de l'équipe reçoivent un code de connexion.</span></div>`
+ :`<a class="btn" href="/" style="height:48px;justify-content:center;text-decoration:none">Se reconnecter</a><div class="lnote">${ic('check',18,';color:var(--gt);margin-top:1px')}<span>La connexion est vérifiée par Cloudflare Access : un code vous est envoyé par email (ou via Google).</span></div>`}
+ </form></main></div>`}
+function render(){if(mode==='gate'||mode==='login'){$('#root').innerHTML=gate();applyTheme();return}
  if(mode==='loading'){$('#root').innerHTML=`<div class="gate"><div>${LOGO(56)}<p style="color:var(--mut)">Chargement…</p></div></div>`;return}
  const a=document.activeElement,fk=a&&a.dataset&&a.dataset.k,sel=fk&&a.selectionStart,sy=scrollY;
  $('#root').innerHTML=shell();scrollTo(0,sy);setSync();
@@ -660,8 +697,10 @@ function render(){if(mode==='gate'){$('#root').innerHTML=gate();return}
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 /* ---------- événements ---------- */
 const R=$('#root');
+R.addEventListener('submit',e=>{if(e.target.id!=='login-form')return;e.preventDefault();const v=($('#lem')?.value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast('Entrez un email valide');$('#lem')?.focus();return}
+ try{localStorage.setItem('daily-demo-user',v)}catch(_){}me=v;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData();autoCarry();render();loop()});
 R.addEventListener('click',e=>{
- const lo=e.target.closest('[data-logout]');if(lo){clearCache();return}
+ const lo=e.target.closest('[data-logout]');if(lo){clearCache();if(mode==='local'){e.preventDefault();try{localStorage.removeItem('daily-demo-user')}catch(_){}me='';mode='login';render()}return}
  const j=e.target.closest('[data-jump]');if(j){e.preventDefault();document.getElementById(j.dataset.jump)?.scrollIntoView({behavior:'smooth'});return}
  const sw=e.target.closest('[data-cset]');if(sw){const k=sw.dataset.cset,v=sw.getAttribute('aria-checked')!=='true';setCfg({[k]:v});if(k==='cache'&&!v)clearCache();if(k==='cache'&&v)saveCache();return}
  const md=e.target.closest('[data-mod]');if(md){const c=cfg();setCfg({modules:Object.assign({},c.modules,{[md.dataset.mod]:md.getAttribute('aria-checked')!=='true'})});return}
@@ -729,7 +768,7 @@ R.addEventListener('change',e=>{const t=e.target,d=t.dataset;
 /* ---------- démarrage : copie locale d'abord (instantané), puis seulement les changements ---------- */
 (async()=>{const cached=loadCache();if(cached){mode='api';me=cached.me||''}applyTheme();render();
  try{const u=await api('GET','me');if(cached&&u.email!==cached.me){COLS.forEach(c=>S[c]={});rev=0}me=u.email;admin=!!u.admin;mode='api';await sync(!cached||rev===0)}
- catch(e){if(mode==='gate')return;if(cached){setSync('off')}else{mode='local';admin=true;loadLocal()}}
+ catch(e){if(mode==='gate')return;if(cached){setSync('off')}else{let u='';try{u=localStorage.getItem('daily-demo-user')||''}catch(_){}if(!u){mode='login';render();return}me=u;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData()}}
  applyTheme();autoCarry();render();loop();
 })();
 }
