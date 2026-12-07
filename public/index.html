@@ -274,7 +274,7 @@ target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>',
 monthly:'<path d="M19.5 10.5A7.5 7.5 0 0 0 6 6.6L4.5 8M4.5 4v4h4M4.5 13.5A7.5 7.5 0 0 0 18 17.4l1.5-1.4M19.5 20v-4h-4"/>',
 range:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8 15h8"/>',date:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/>',
 copy:'<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
-search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',key:'<circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3M17 6l2.5 2.5M14.6 8.4l2 2"/>',lock:'<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2"/>',eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M4 4l16 16M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.6 7.4C4 9.2 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.3-1.1M10 10a3 3 0 0 0 4 4"/>',user:'<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/>',salon:'<path d="M13 4.5L8 19.5M4.5 9H20M4 15h15.5"/>',down:'<path d="M6 9l6 6 6-6"/>',
+search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',ext:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',key:'<circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3M17 6l2.5 2.5M14.6 8.4l2 2"/>',lock:'<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2"/>',eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M4 4l16 16M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.6 7.4C4 9.2 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.3-1.1M10 10a3 3 0 0 0 4 4"/>',user:'<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/>',salon:'<path d="M13 4.5L8 19.5M4.5 9H20M4 15h15.5"/>',down:'<path d="M6 9l6 6 6-6"/>',
 dl:'<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',ul:'<path d="M12 20V9M7 13.5l5-5 5 5M5 4h14"/>'};
 const ic=(n,s=20,x='')=>`<svg class="i" style="width:${s}px;height:${s}px${x}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const LOGO=(s=28)=>`<svg width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" style="fill:var(--btn)"/><path d="M16 7.5a8.5 8.5 0 1 1-8.5 8.5" style="stroke:var(--btnt)" stroke-width="3.2" fill="none" stroke-linecap="round"/><circle cx="7.5" cy="16" r="2.4" fill="#2f6bff"/></svg>`;
@@ -553,30 +553,34 @@ let tplPos=null;
 /* ================= MOTS DE PASSE : carnet de comptes, partagé avec l'équipe ================= */
 /* Une fiche par compte (collection « pw ») : application, identifiant, mot de passe, note. */
 const V={show:new Set(),search:''};
+const pwHref=u=>/^https?:\/\//i.test(u)?u:'https://'+u;
+const pwHost=u=>{try{return new URL(pwHref(u)).hostname.replace(/^www\./,'')}catch(e){return u}};
 async function copyText(text,what){try{await navigator.clipboard.writeText(text);toast(what+' copié')}catch(e){toast('Copie impossible sur cet appareil')}}
 function vPass(){const items=Object.entries(S.pw).map(([id,x])=>Object.assign({id},x)).sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr',{sensitivity:'base'})),s=V.search.toLowerCase().trim();
- const list=items.filter(x=>!s||[x.name,x.login,x.note].join(' ').toLowerCase().includes(s));
+ const list=items.filter(x=>!s||[x.name,x.url,x.login,x.note].join(' ').toLowerCase().includes(s));
  const colr=n=>['#2f6bff','#6e56cf','#0f8a8a','#d9480f','#1f9d55','#c62f35','#5c5c64'][[...(n||'?')].reduce((a,ch)=>a+ch.charCodeAt(0),0)%7];
  return `<div class="top"><div><div class="eyebrow">${items.length} compte${items.length>1?'s':''}</div><h1>Mots de passe</h1></div><div class="row"><label class="add" style="margin:0;width:min(260px,100%);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge)">${ic('search',18)}<input id="vsearch" data-k="vsearch" placeholder="Rechercher" aria-label="Rechercher un compte" value="${esc(V.search)}" autocomplete="off"></label><button class="btn" data-act="v-new">${ic('plus',18)}Nouveau compte</button></div></div>
  <div class="list">${list.length?list.map(x=>{const shown=V.show.has(x.id);return `<div class="cl" data-act="v-open" data-id="${esc(x.id)}" style="padding-left:16px"><span class="av" style="background:${colr(x.name)};color:#fff">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span>
- <div class="ci"><b>${esc(x.name||'Sans nom')}</b><span>${esc(x.login||'—')}${x.note?' · '+esc(x.note.split('\n')[0]):''}</span></div>
+ <div class="ci"><b>${esc(x.name||'Sans nom')}</b><span>${esc(x.login||'—')}${x.url?' · '+esc(pwHost(x.url)):''}</span></div>
  <code style="font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="hide-m">${x.password?(shown?esc(x.password):'••••••••••'):''}</code>
+ ${x.url?`<a class="ib" href="${esc(pwHref(x.url))}" target="_blank" rel="noopener noreferrer" data-stop aria-label="Ouvrir le site" title="Ouvrir le site">${ic('ext',18)}</a>`:''}
  ${x.password?`<button class="ib" data-act="v-eye" data-id="${esc(x.id)}" aria-label="${shown?'Masquer':'Afficher'} le mot de passe">${ic(shown?'eyeoff':'eye',18)}</button>`:''}
  ${x.login?`<button class="ib" data-act="v-cu" data-id="${esc(x.id)}" aria-label="Copier l'identifiant">${ic('user',18)}</button>`:''}
  ${x.password?`<button class="ib" data-act="v-cp" data-id="${esc(x.id)}" aria-label="Copier le mot de passe" style="color:var(--ink)">${ic('copy',18)}</button>`:''}</div>`}).join(''):`<div class="empty">${items.length?'Aucun compte ne correspond.':'Aucun compte pour l\'instant. Cliquez sur « Nouveau compte » pour noter le premier.'}</div>`}</div>`}
-function vEdit(id){const x=id&&S.pw[id],e=Object.assign({name:'',login:'',password:'',note:''},x||{}),nid=id||uid();
+function vEdit(id){const x=id&&S.pw[id],e=Object.assign({name:'',url:'',login:'',password:'',note:''},x||{}),nid=id||uid();
  const o=sheet(`<div class="ph"><h2>${x?esc(x.name||'Compte'):'Nouveau compte'}</h2><button class="btn sm ghost" data-close>Annuler</button></div>
  <form id="v-form" autocomplete="off"><div class="grp2">
- <label class="lb" for="ve-n">Application</label><input id="ve-n" class="f" name="name" value="${esc(e.name)}" placeholder="Canva, Gmail, Netflix…" required>
- <label class="lb" for="ve-l">Adresse mail / identifiant</label><input id="ve-l" class="f" name="login" value="${esc(e.login)}" placeholder="moi@exemple.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <label class="lb" for="ve-n">Titre</label><input id="ve-n" class="f" name="name" value="${esc(e.name)}" placeholder="Canva, Gmail, Netflix…" required>
+ <label class="lb" for="ve-u">Lien du site</label><input id="ve-u" class="f" name="url" value="${esc(e.url)}" placeholder="canva.com" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <label class="lb" for="ve-l">Adresse mail</label><input id="ve-l" class="f" name="login" value="${esc(e.login)}" placeholder="moi@exemple.com" autocomplete="off" autocapitalize="off" spellcheck="false">
  <label class="lb" for="ve-p">Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="ve-p" class="f" name="password" type="${x?'password':'text'}" value="${esc(e.password)}" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace"><button type="button" class="ib" id="ve-eye" aria-label="Afficher ou masquer">${ic('eye',18)}</button></div>
  <label class="lb" for="ve-no">Note</label><textarea id="ve-no" class="f" name="note" placeholder="Compte pro, question secrète, code de récupération…">${esc(e.note)}</textarea></div>
  <div class="row" style="margin-top:16px;justify-content:space-between">${x?`<button type="button" class="btn dng" id="ve-del">${ic('trash',18)}Supprimer</button>`:'<span></span>'}<button class="btn" type="submit" style="height:46px">Enregistrer</button></div></form>`);
  const f=o.querySelector('#v-form'),p=o.querySelector('#ve-p');setTimeout(()=>o.querySelector(x?'#ve-p':'#ve-n')?.focus(),50);
  o.querySelector('#ve-eye').onclick=()=>{p.type=p.type==='password'?'text':'password'};
  const del=o.querySelector('#ve-del');if(del)del.onclick=()=>{const old=S.pw[nid];remove('pw',nid);V.show.delete(nid);closeSheet(o);toast('Compte supprimé',()=>{save('pw',nid,old);render()})};
- f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),n={updated:Date.now()};['name','login','password','note'].forEach(k=>{const v=String(fd.get(k)||'');if(v.trim())n[k]=k==='password'?v:v.trim()});
-  if(!n.name){toast('Indiquez l\'application');return}save('pw',nid,n);closeSheet(o);toast('Compte enregistré')}}
+ f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),n={updated:Date.now()};['name','url','login','password','note'].forEach(k=>{const v=String(fd.get(k)||'');if(v.trim())n[k]=k==='password'?v:v.trim()});
+  if(!n.name){toast('Indiquez un titre');return}save('pw',nid,n);closeSheet(o);toast('Compte enregistré')}}
 /* ================= EXPORT / IMPORT ================= */
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
 const stamp=()=>today()+'_'+new Date().toTimeString().slice(0,5).replace(':','h');
@@ -735,6 +739,7 @@ R.addEventListener('submit',async e=>{const fid=e.target.id;
  if(fid!=='login-form')return;e.preventDefault();const v=($('#lem')?.value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast('Entrez un email valide');$('#lem')?.focus();return}
  try{localStorage.setItem('daily-demo-user',v)}catch(_){}me=v;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData();autoCarry();render();loop()});
 R.addEventListener('click',e=>{
+ if(e.target.closest('[data-stop]'))return;
  const lo=e.target.closest('[data-logout]');if(lo){clearCache();if(mode==='local'){e.preventDefault();try{localStorage.removeItem('daily-demo-user')}catch(_){}me='';mode='login';render()}return}
  const j=e.target.closest('[data-jump]');if(j){e.preventDefault();document.getElementById(j.dataset.jump)?.scrollIntoView({behavior:'smooth'});return}
  const sw=e.target.closest('[data-cset]');if(sw){const k=sw.dataset.cset,v=sw.getAttribute('aria-checked')!=='true';setCfg({[k]:v});if(k==='cache'&&!v)clearCache();if(k==='cache'&&v)saveCache();return}

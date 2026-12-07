@@ -14,7 +14,7 @@ Elle tourne sur **Cloudflare Pages + D1 + Access** et a été pensée pour reste
 | **Clients** | Liste triée par urgence avec une couleur par fiche (le pire statut des missions, ou la majorité), filtres, recherche, sélection multiple, suppression avec « Annuler ». Fiche avec champs personnalisés, missions et prompts, paiements. |
 | **À payer** | Échéances à date précise ou en tranche (du 7 au 15), uniques ou récurrentes (tous les 1, 2, 3, 6 ou 12 mois), statut par échéance, retards. |
 | **Process** | Catégories façon Discord : un *prompt* (ses salons sont les questions d'un formulaire qui génère le prompt) ou une *mission* (ses salons sont les tâches). |
-| **Mots de passe** | Carnet de comptes partagé : une fiche par appli (nom, adresse mail / identifiant, mot de passe, note), recherche, mot de passe masqué avec un œil pour l'afficher, copie en un clic. |
+| **Mots de passe** | Carnet de comptes partagé : une fiche par compte (titre, lien du site, adresse mail, mot de passe, note), bouton pour ouvrir le site, recherche, mot de passe masqué avec un œil pour l'afficher, copie en un clic. |
 | **Réglages** | Presque tout se règle depuis l'app, sans toucher au code (voir plus bas). |
 
 ## Optimisé pour l'offre gratuite
