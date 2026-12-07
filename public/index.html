@@ -38,6 +38,8 @@ main{flex:1;padding:32px 40px 60px;max-width:1240px}
 .mtop{display:none}
 .tabs{display:none}
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.acts{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}.acts .add{flex:0 0 260px;width:260px;max-width:100%;height:40px;margin:0;background:var(--card);box-shadow:inset 0 0 0 1px var(--edge)}.acts .add input{min-width:0;width:100%}.acts .btn,.acts .btn.sm{height:40px;padding:0 16px;font-size:15px;border-radius:12px}
+@media(max-width:700px){.acts{width:100%;margin-left:0;justify-content:flex-start}.acts .add{flex:1 1 100%;width:auto}}
 .eyebrow{font-size:14px;font-weight:600;color:var(--mut)}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .card{background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:18px 20px}
@@ -449,7 +451,7 @@ function vClients(){const all=Object.entries(S.clients).map(([id,c])=>[id,c,heal
  const cnt={r:0,o:0,g:0,n:0};all.forEach(x=>cnt[x[2].k]++);const s=ui.search.toLowerCase();
  const list=all.filter(([,c,h])=>(ui.filter==='all'||h.k===ui.filter)&&(ui.kind==='all'||(c.kind||ks[0].id)===ui.kind)&&(!s||[c.name,c.company,c.email,c.phone,c.notes,...Object.values(c.fx||{})].join(' ').toLowerCase().includes(s)));
  return `<div class="top"><div><div class="eyebrow">${all.length} fiche${all.length>1?'s':''} · ${cnt.r+cnt.o} à regarder</div><h1>Clients</h1></div>
- <div class="row"><label class="add" style="margin:0;width:min(280px,100%);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge)">${ic('search',18)}<input id="search" data-k="search" placeholder="Rechercher" aria-label="Rechercher un client" value="${esc(ui.search)}"><span class="kbd" style="color:var(--mut)">/</span></label>
+ <div class="acts"><label class="add">${ic('search',18)}<input id="search" data-k="search" placeholder="Rechercher" aria-label="Rechercher un client" value="${esc(ui.search)}"><span class="kbd" style="color:var(--mut)">/</span></label>
  ${ui.selMode?`<button class="btn ghost sm" data-act="cl-selall">Tout</button><button class="btn dng sm" data-act="cl-bulk">Supprimer (${ui.sel.size})</button><button class="btn ghost sm" data-act="cl-sel">Terminer</button>`:`<button class="btn ghost sm" data-act="cl-sel">Sélectionner</button><button class="btn" data-act="cl-new">${ic('plus',18)}Client</button>`}</div></div>
  <div class="fil">${['r','o','g','n'].map(k=>`<button class="${k} ${ui.filter===k?'on':''}" data-act="cl-filter" data-v="${k}" aria-pressed="${ui.filter===k}"><div class="k"><span class="dot"></span>${HL[k]}</div><div class="v">${cnt[k]}</div></button>`).join('')}</div>
  <div class="list"><div class="lh" style="flex-wrap:wrap">${[['all','Tous']].concat(ks.map(k=>[k.id,k.label])).map(([v,l])=>`<button class="${ui.kind===v?'on':''}" data-act="cl-kind" data-v="${esc(v)}">${esc(l)}</button>`).join('')}${ui.filter!=='all'?`<button data-act="cl-filter" data-v="all" style="margin-left:auto;color:var(--sig)">Retirer le filtre</button>`:'<span style="margin-left:auto;font-size:13px;color:var(--mut);padding-right:8px">Trié par urgence</span>'}</div>
@@ -559,7 +561,7 @@ async function copyText(text,what){try{await navigator.clipboard.writeText(text)
 function vPass(){const items=Object.entries(S.pw).map(([id,x])=>Object.assign({id},x)).sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr',{sensitivity:'base'})),s=V.search.toLowerCase().trim();
  const list=items.filter(x=>!s||[x.name,x.url,x.login,x.note].join(' ').toLowerCase().includes(s));
  const colr=n=>['#2f6bff','#6e56cf','#0f8a8a','#d9480f','#1f9d55','#c62f35','#5c5c64'][[...(n||'?')].reduce((a,ch)=>a+ch.charCodeAt(0),0)%7];
- return `<div class="top"><div><div class="eyebrow">${items.length} compte${items.length>1?'s':''}</div><h1>Mots de passe</h1></div><div class="row"><label class="add" style="margin:0;width:min(260px,100%);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge)">${ic('search',18)}<input id="vsearch" data-k="vsearch" placeholder="Rechercher" aria-label="Rechercher un compte" value="${esc(V.search)}" autocomplete="off"></label><button class="btn" data-act="v-new">${ic('plus',18)}Nouveau compte</button></div></div>
+ return `<div class="top"><div><div class="eyebrow">${items.length} compte${items.length>1?'s':''}</div><h1>Mots de passe</h1></div><div class="acts"><label class="add">${ic('search',18)}<input id="vsearch" data-k="vsearch" placeholder="Rechercher" aria-label="Rechercher un compte" value="${esc(V.search)}" autocomplete="off"></label><button class="btn" data-act="v-new">${ic('plus',18)}Nouveau compte</button></div></div>
  <div class="list">${list.length?list.map(x=>{const shown=V.show.has(x.id);return `<div class="cl" data-act="v-open" data-id="${esc(x.id)}" style="padding-left:16px"><span class="av" style="background:${colr(x.name)};color:#fff">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span>
  <div class="ci"><b>${esc(x.name||'Sans nom')}</b><span>${esc(x.login||'—')}${x.url?' · '+esc(pwHost(x.url)):''}</span></div>
  <code style="font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="hide-m">${x.password?(shown?esc(x.password):'••••••••••'):''}</code>
