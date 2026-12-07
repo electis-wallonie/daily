@@ -7,7 +7,7 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "daily-db"
-database_id = "REMPLACEZ_PAR_L_ID_DE_LA_BASE"
+database_id = "8820569a-8298-4190-afa4-83184dbc00f3"
 migrations_dir = "migrations"
 
 [vars]
