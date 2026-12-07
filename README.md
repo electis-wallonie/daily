@@ -84,7 +84,7 @@ npx wrangler pages project create daily --production-branch main
 
 ### 2. Protéger l'accès
 
-**Par défaut : code d'équipe à 4 chiffres.** Sans Cloudflare Access, l'app demande à la première visite de choisir un code commun (stocké haché dans D1). Chacun entre ensuite son prénom et ce code une fois par appareil : la session dure un an. Il se change dans Réglages › Compte, ce qui déconnecte les autres appareils. Après 5 erreurs, la connexion est bloquée 1 h, puis 2 h, 4 h… jusqu'à 24 h.
+**Par défaut : code d'équipe à 4 chiffres.** Sans Cloudflare Access, l'app demande à la première visite de choisir un code commun (stocké haché dans D1). Chacun entre ensuite ce code une fois par appareil : la session dure un an. Il se change dans Réglages › Compte, ce qui déconnecte les autres appareils. Après 5 erreurs, la connexion est bloquée 1 h, puis 2 h, 4 h… jusqu'à 24 h.
 
 **Option : Cloudflare Access** (demande une carte bancaire chez Cloudflare, même pour l'offre gratuite). Dès que `ACCESS_AUD` est renseigné, l'app utilise Access à la place du mot de passe.
 

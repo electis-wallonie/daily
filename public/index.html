@@ -261,7 +261,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clone=o=>JSON.parse(JSON.stringify(o||{}));
 const COLS=['tasks','clients','cats','notes','reviews','config','pays','pw'];
 const S={tasks:{},clients:{},cats:{},notes:{},reviews:{},config:{},pays:{},pw:{}};
-let mode='loading',me='',admin=false,dirty=false,via='',gst=null,gerr='',gbusy=false,gname='';
+let mode='loading',me='',admin=false,dirty=false,via='',gst=null,gerr='',gbusy=false;
 /* ---------- icônes Daily ---------- */
 const P={jour:'<path d="M3 17.5h18M6.5 17.5a5.5 5.5 0 0 1 11 0M12 5v2.5M5.3 9.2l1.6 1.6M18.7 9.2l-1.6 1.6M8 21h8"/>',
 semaine:'<path d="M4 20v-6M8 20V9M12 20v-8M16 20V5M20 20v-5"/>',
@@ -740,7 +740,6 @@ function gate(){const demo=mode==='login';return `<div class="login"><section cl
  :gst.mode==='access'?`<form novalidate><h2>Session expirée</h2><p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">Pour votre sécurité, reconnectez-vous.</p><a class="btn" href="/" style="height:48px;justify-content:center;text-decoration:none">Se reconnecter</a>`
  :`<form id="pw-form" novalidate><h2>${gst.setup?'Connexion':'Bienvenue'}</h2>
  <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">${gst.setup?'Entrez le code de l\'équipe. Vous resterez connecté sur cet appareil.':'Première ouverture : choisissez le code à 4 chiffres que toute l\'équipe utilisera pour entrer.'}</p>
- <label class="lb" for="gname" style="margin:0">Votre prénom</label><input id="gname" class="f" autocomplete="given-name" value="${esc(gname||(()=>{try{return localStorage.getItem('daily-name')||''}catch(_){return ''}})())}" required>
  <label class="lb" for="gpw" style="margin:0">${gst.setup?'Code à 4 chiffres':'Choisissez un code à 4 chiffres'}</label><input id="gpw" class="f" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="font-size:24px;letter-spacing:.5em;text-align:center" required>
  ${gst.setup?'':`<label class="lb" for="gpw2" style="margin:0">Retapez le code</label><input id="gpw2" class="f" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="font-size:24px;letter-spacing:.5em;text-align:center" required>`}
  ${gerr?`<div class="pct r" style="text-align:left">${esc(gerr)}</div>`:''}
@@ -755,11 +754,11 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 /* ---------- événements ---------- */
 const R=$('#root');
 R.addEventListener('submit',async e=>{const fid=e.target.id;
- if(fid==='pw-form'){e.preventDefault();if(gbusy)return;const name=($('#gname')?.value||'').trim(),pw=$('#gpw')?.value||'';gerr='';gname=name;
-  if(!name){gerr='Indiquez votre prénom.'}else if(!/^\d{4}$/.test(pw)){gerr='Le code doit faire 4 chiffres.'}else if(!gst.setup&&pw!==($('#gpw2')?.value||'')){gerr='Les deux codes ne correspondent pas.'}
+ if(fid==='pw-form'){e.preventDefault();if(gbusy)return;const name='Équipe',pw=$('#gpw')?.value||'';gerr='';
+  if(!/^\d{4}$/.test(pw)){gerr='Le code doit faire 4 chiffres.'}else if(!gst.setup&&pw!==($('#gpw2')?.value||'')){gerr='Les deux codes ne correspondent pas.'}
   if(gerr){render();return}gbusy=true;render();
   try{const r=await fetch('/api/auth/'+(gst.setup?'login':'setup'),{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({name,password:pw})});
-   const d=await r.json().catch(()=>({}));if(r.ok){try{localStorage.setItem('daily-name',name)}catch(_){}location.reload();return}
+   const d=await r.json().catch(()=>({}));if(r.ok){location.reload();return}
    if(r.status===409&&!gst.setup){gst.setup=true}gerr=d.error||'Connexion impossible.'}catch(_){gerr='Connexion impossible. Vérifiez le réseau.'}
   gbusy=false;render();return}
  if(fid!=='login-form')return;e.preventDefault();const v=($('#lem')?.value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast('Entrez un email valide');$('#lem')?.focus();return}

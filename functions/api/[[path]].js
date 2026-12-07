@@ -96,7 +96,7 @@ async function issueSession(env, name) {
   const p = b64u(JSON.stringify({ n: name, exp: Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400 }));
   return setCookie(`${p}.${await hmac(a.key, p)}`, SESSION_DAYS * 86400);
 }
-const cleanName = (n) => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+const cleanName = (n) => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'Équipe';
 // Code à 4 chiffres : 10 000 possibilités, donc blocage dur. 5 erreurs = 1 h de blocage,
 // puis la durée double à chaque nouveau blocage (2 h, 4 h… jusqu'à 24 h). Remis à zéro dès qu'un code juste passe.
 const MAX_FAILS = 5, LOCK_BASE_MIN = 60, LOCK_MAX_MIN = 24 * 60;
@@ -118,7 +118,6 @@ async function authRoutes(route, m, request, env) {
   if (route === 'auth/setup' && m === 'POST') {
     const a = await authTable(DB);
     if (a.hash) return json({ error: 'Le mot de passe existe déjà.' }, 409);
-    if (!name) return json({ error: 'Indiquez votre prénom.' }, 400);
     if (!isCode(pw)) return json({ error: 'Le code doit faire 4 chiffres.' }, 400);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const key = hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -133,7 +132,6 @@ async function authRoutes(route, m, request, env) {
     if (!a.hash) return json({ error: 'setup' }, 409);
     const f = JSON.parse(a.fails || '{"n":0,"t":0,"l":0}'), now = Date.now();
     if (f.until && now < f.until) return json({ error: `Trop d'essais. Réessayez dans ${lockText(Math.ceil((f.until - now) / 60000))}.` }, 429);
-    if (!name) return json({ error: 'Indiquez votre prénom.' }, 400);
     const [saltHex, h] = a.hash.split(':');
     if (!same(await pwHash(pw, unhex(saltHex)), h)) {
       const n = (f.n || 0) + 1, l = f.l || 0;
