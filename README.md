@@ -14,6 +14,7 @@ Elle tourne sur **Cloudflare Pages + D1 + Access** et a été pensée pour reste
 | **Clients** | Liste triée par urgence avec une couleur par fiche (le pire statut des missions, ou la majorité), filtres, recherche, sélection multiple, suppression avec « Annuler ». Fiche avec champs personnalisés, missions et prompts, paiements. |
 | **À payer** | Échéances à date précise ou en tranche (du 7 au 15), uniques ou récurrentes (tous les 1, 2, 3, 6 ou 12 mois), statut par échéance, retards. |
 | **Process** | Catégories façon Discord : un *prompt* (ses salons sont les questions d'un formulaire qui génère le prompt) ou une *mission* (ses salons sont les tâches). |
+| **Mots de passe** | Coffre personnel chiffré dans le navigateur (mot de passe maître, AES-256), générateur, indicateur de force, copie qui s'efface au bout de 30 s, verrouillage automatique, export CSV compatible Bitwarden, 1Password, Chrome et Apple. |
 | **Réglages** | Presque tout se règle depuis l'app, sans toucher au code (voir plus bas). |
 
 ## Optimisé pour l'offre gratuite
@@ -57,6 +58,13 @@ En plus de cela, D1 garde 7 jours d'historique (*Time Travel*) : `npx wrangler d
 - **Synchro** : fréquence de vérification, copie locale, resynchronisation, mesure de l'utilisation.
 
 Les réglages sont partagés par toute l'équipe : ils sont stockés dans la base, au même titre que les données.
+
+## Mots de passe : comment c'est protégé
+
+- Le mot de passe maître ne quitte jamais l'appareil. La clé est dérivée par PBKDF2-SHA256 (600 000 tours), puis les données sont chiffrées en AES-GCM 256 bits.
+- La base ne contient qu'un bloc chiffré par personne. L'API ne l'envoie qu'à son propriétaire, déterminé par son email Cloudflare Access, et refuse toute écriture dans le coffre d'un autre. Un import « tout remplacer » n'y touche pas.
+- Le coffre se verrouille après une période d'inactivité réglable, et 1 min après avoir quitté l'onglet.
+- Un mot de passe maître oublié **ne peut pas être récupéré**, par personne.
 
 ## Mettre en ligne
 

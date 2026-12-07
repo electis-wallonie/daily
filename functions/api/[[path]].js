@@ -10,7 +10,13 @@
 // Sécurité : chaque requête doit porter un jeton Cloudflare Access valide (signature,
 // audience, émetteur, expiration). ADMIN_EMAILS (facultatif) limite les opérations lourdes.
 
-const COLS = new Set(['tasks', 'clients', 'cats', 'notes', 'reviews', 'config', 'pays']);
+const COLS = new Set(['tasks', 'clients', 'cats', 'notes', 'reviews', 'config', 'pays', 'vault']);
+// Coffre à mots de passe : un document chiffré par personne, identifiant dérivé de son email,
+// envoyé à elle seule et modifiable par elle seule (le contenu est déjà chiffré côté navigateur).
+async function vaultId(email) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.toLowerCase()));
+  return 'u' + [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
 const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const MAX_DOC = 90_000;        // octets par document (limite D1 : 100 Ko par requête)
 const MAX_BODY = 1_000_000;    // octets par requête
@@ -90,13 +96,14 @@ async function readMeta(DB) {
   return m;
 }
 
-function validOps(ops) {
+function validOps(ops, vid) {
   if (!Array.isArray(ops) || ops.length === 0 || ops.length > MAX_OPS) return null;
   const out = [];
   for (const op of ops) {
     if (!Array.isArray(op) || op.length !== 3) return null;
     const [col, id, data] = op;
     if (!COLS.has(col) || typeof id !== 'string' || !ID_RE.test(id)) return null;
+    if (col === 'vault' && id !== vid) return null;
     if (data === null) { out.push([col, id, null]); continue; }
     if (typeof data !== 'object' || Array.isArray(data)) return null;
     const s = JSON.stringify(data);
@@ -128,6 +135,7 @@ export async function onRequest({ request, env, params }) {
   const route = parts.join('/');
   const m = request.method;
   const DB = env.DB;
+  const vid = await vaultId(email);
 
   try {
     if (route === 'me' && m === 'GET') return json({ email, admin: isAdmin(env, email) });
@@ -137,10 +145,10 @@ export async function onRequest({ request, env, params }) {
       const meta = await readMeta(DB);
       if (since > 0 && since === meta.rev) return json(`{"rev":${meta.rev}}`);
       if (since === 0 || since < meta.pruned || since > meta.rev) {
-        const { results } = await DB.prepare('SELECT col, id, data FROM docs WHERE data IS NOT NULL').all();
+        const { results } = await DB.prepare("SELECT col, id, data FROM docs WHERE data IS NOT NULL AND (col <> 'vault' OR id = ?1)").bind(vid).all();
         return json(`{"rev":${meta.rev},"full":true,"docs":${rowsToJSON(results)}}`);
       }
-      const { results } = await DB.prepare('SELECT col, id, data FROM docs WHERE rev > ?1').bind(since).all();
+      const { results } = await DB.prepare("SELECT col, id, data FROM docs WHERE rev > ?1 AND (col <> 'vault' OR id = ?2)").bind(since, vid).all();
       return json(`{"rev":${meta.rev},"docs":${rowsToJSON(results)}}`);
     }
 
@@ -149,7 +157,7 @@ export async function onRequest({ request, env, params }) {
       if (body.length > MAX_BODY) return json({ error: 'too large' }, 413);
       let parsed;
       try { parsed = JSON.parse(body); } catch (_) { return json({ error: 'bad json' }, 400); }
-      const ops = validOps(parsed && parsed.ops);
+      const ops = validOps(parsed && parsed.ops, vid);
       if (!ops) return json({ error: 'bad ops' }, 400);
       return json({ rev: await writeOps(DB, ops, email) });
     }
@@ -159,7 +167,7 @@ export async function onRequest({ request, env, params }) {
       const now = Math.floor(Date.now() / 1000);
       const res = await DB.batch([
         DB.prepare("UPDATE meta SET v = v + 1 WHERE k = 'rev'"),
-        DB.prepare("UPDATE docs SET data = NULL, rev = (SELECT v FROM meta WHERE k = 'rev'), updated = ?1, by = ?2 WHERE data IS NOT NULL").bind(now, email),
+        DB.prepare("UPDATE docs SET data = NULL, rev = (SELECT v FROM meta WHERE k = 'rev'), updated = ?1, by = ?2 WHERE data IS NOT NULL AND col <> 'vault'").bind(now, email),
         DB.prepare("SELECT v FROM meta WHERE k = 'rev'"),
       ]);
       return json({ rev: res[2].results[0].v });
