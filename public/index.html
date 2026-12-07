@@ -261,7 +261,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clone=o=>JSON.parse(JSON.stringify(o||{}));
 const COLS=['tasks','clients','cats','notes','reviews','config','pays','pw'];
 const S={tasks:{},clients:{},cats:{},notes:{},reviews:{},config:{},pays:{},pw:{}};
-let mode='loading',me='',admin=false,dirty=false;
+let mode='loading',me='',admin=false,dirty=false,via='',gst=null,gerr='',gbusy=false,gname='';
 /* ---------- icônes Daily ---------- */
 const P={jour:'<path d="M3 17.5h18M6.5 17.5a5.5 5.5 0 0 1 11 0M12 5v2.5M5.3 9.2l1.6 1.6M18.7 9.2l-1.6 1.6M8 21h8"/>',
 semaine:'<path d="M4 20v-6M8 20V9M12 20v-8M16 20V5M20 20v-5"/>',
@@ -583,6 +583,15 @@ function vEdit(id){const x=id&&S.pw[id],e=Object.assign({name:'',url:'',login:''
  const del=o.querySelector('#ve-del');if(del)del.onclick=()=>{const old=S.pw[nid];remove('pw',nid);V.show.delete(nid);closeSheet(o);toast('Compte supprimé',()=>{save('pw',nid,old);render()})};
  f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),n={updated:Date.now()};['name','url','login','password','note'].forEach(k=>{const v=String(fd.get(k)||'');if(v.trim())n[k]=k==='password'?v:v.trim()});
   if(!n.name){toast('Indiquez un titre');return}save('pw',nid,n);closeSheet(o);toast('Compte enregistré')}}
+function teamPw(){const o=sheet(`<div class="ph"><h2>Mot de passe de l'équipe</h2><button class="btn sm ghost" data-close>Annuler</button></div>
+ <form id="tp-form" class="grp2" autocomplete="off"><label class="lb" for="tp0">Mot de passe actuel</label><input id="tp0" class="f" type="password" autocomplete="current-password" required>
+ <label class="lb" for="tp1">Nouveau (8 caractères min.)</label><input id="tp1" class="f" type="password" autocomplete="new-password" required>
+ <label class="lb" for="tp2">Confirmer</label><input id="tp2" class="f" type="password" autocomplete="new-password" required>
+ <button class="btn" type="submit" style="width:100%;height:46px;justify-content:center;margin-top:14px">Changer</button></form>`);
+ o.querySelector('#tp-form').onsubmit=async ev=>{ev.preventDefault();const a=o.querySelector('#tp0').value,b=o.querySelector('#tp1').value,c=o.querySelector('#tp2').value;
+  if(b.length<8){toast('8 caractères minimum');return}if(b!==c){toast('Les deux mots de passe ne correspondent pas');return}
+  try{const r=await fetch('/api/auth/change',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({current:a,password:b})});const d=await r.json().catch(()=>({}));
+   if(!r.ok){toast(d.error||'Échec');return}closeSheet(o);toast('Mot de passe changé')}catch(_){toast('Échec : réseau')}}}
 /* ================= EXPORT / IMPORT ================= */
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
 const stamp=()=>today()+'_'+new Date().toTimeString().slice(0,5).replace(':','h');
@@ -682,7 +691,7 @@ function vReglages(){const c=cfg(),W=['L','M','M','J','V','S','D'],WI=[1,2,3,4,5
   <button class="xbtn" data-act="import">${ic('ul',18)}<b>Importer une sauvegarde</b><span>Fusionner ou tout remplacer</span></button></div>
   <div class="sr"><div class="l">Exporter un seul tableau (CSV)</div><div class="row" style="flex:none">${[['taches','Tâches'],['clients','Clients'],['missions','Missions'],['paiements','Paiements'],['echeances','Échéances'],['process','Process'],['notes_rdv','Notes'],['recaps','Récaps']].map(([k,l])=>`<button class="btn ghost sm" data-exp="${k}">${l}</button>`).join('')}</div></div>
   ${row('Supprimer les exemples','Retire les fiches, tâches et paiements d\'exemple.','<button class="btn dng sm" data-act="del-ex">Supprimer</button>')}`)}
- ${sec('compte','Compte',row('Connecté',esc(me||'—')+(mode==='local'?' · aperçu, données dans ce navigateur':'')+(admin&&mode==='api'?' · administrateur':''),'<a class="btn ghost sm" href="/cdn-cgi/access/logout" data-logout style="text-decoration:none">Se déconnecter</a>')
+ ${sec('compte','Compte',(mode==='api'&&via==='password'?row('Mot de passe de l\'équipe','Le changer déconnecte tous les autres appareils.','<button class="btn ghost sm" data-act="team-pw">Changer</button>'):'')+row('Connecté',esc(me||'—')+(mode==='local'?' · aperçu, données dans ce navigateur':'')+(admin&&mode==='api'?' · administrateur':''),'<a class="btn ghost sm" href="/cdn-cgi/access/logout" data-logout style="text-decoration:none">Se déconnecter</a>')
   +row('Vider la copie de cet appareil','Les données restent sur le serveur.','<button class="btn ghost sm" data-act="clear-cache">Vider</button>'))}
  </div></div>`}
 async function showStats(){const box=$('#stats');if(!box)return;if(mode!=='api'){const b=new Blob([JSON.stringify(S)]).size;box.innerHTML=`<p style="font-size:14px;color:var(--mut)">Mode démo : ${(b/1024).toFixed(1)} Ko sur cet appareil.</p>`;return}
@@ -722,14 +731,22 @@ function gate(){const demo=mode==='login';return `<div class="login"><section cl
  <div style="display:flex;flex-direction:column;gap:28px"><div class="row lring" style="gap:16px;flex-wrap:nowrap"><svg width="110" height="110" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#2a2a2f" stroke-width="3.4"/><circle cx="20" cy="20" r="16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(-90 20 20)"/><circle cx="4" cy="20" r="2.4" fill="#2f6bff"/></svg>
  <div class="lstat"><span><i class="dot g"></i>Les tâches du jour, cochées en direct</span><span><i class="dot o"></i>Les clients en cours, en un coup d'œil</span><span><i class="dot r"></i>Les paiements à relancer, sans oubli</span></div></div>
  <h1>Le rdv de l'équipe, prêt avant le café.</h1></div><div style="font-size:13px;color:#8e8e96">Outil interne · accès réservé à l'équipe</div></section>
- <main class="lform"><form id="login-form" novalidate><h2>${demo?'Connexion':'Session expirée'}</h2>
- <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">${demo?'Entrez votre email professionnel pour ouvrir l\'espace de l\'équipe.':'Pour votre sécurité, reconnectez-vous avec votre email professionnel.'}</p>
- ${demo?`<label class="lb" for="lem" style="margin:0">Email</label><input id="lem" class="f" type="email" autocomplete="email" placeholder="prenom@entreprise.fr" required>
+ <main class="lform">${demo?`<form id="login-form" novalidate><h2>Connexion</h2>
+ <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">Entrez votre email professionnel pour ouvrir l'espace de l'équipe.</p>
+ <label class="lb" for="lem" style="margin:0">Email</label><input id="lem" class="f" type="email" autocomplete="email" placeholder="prenom@entreprise.fr" required>
  <button class="btn" type="submit" style="height:48px;justify-content:center">Entrer</button>
- <div class="lnote">${ic('inutile',18,';color:var(--ot);margin-top:1px')}<span><b>Version d'aperçu.</b> Cette page est hébergée sans serveur (GitHub Pages) : rien n'y est protégé et les données restent dans ce navigateur. Une fois sur Cloudflare, l'accès est verrouillé par Cloudflare Access : seuls les emails de l'équipe reçoivent un code de connexion.</span></div>`
- :`<a class="btn" href="/" style="height:48px;justify-content:center;text-decoration:none">Se reconnecter</a><div class="lnote">${ic('check',18,';color:var(--gt);margin-top:1px')}<span>La connexion est vérifiée par Cloudflare Access : un code vous est envoyé par email (ou via Google).</span></div>`}
+ <div class="lnote">${ic('inutile',18,';color:var(--ot);margin-top:1px')}<span><b>Version d'aperçu.</b> Cette page est hébergée sans serveur (GitHub Pages) : rien n'y est protégé et les données restent dans ce navigateur.</span></div>`
+ :!gst?`<form novalidate><h2>Connexion</h2><p style="margin:0;color:var(--mut)">Chargement…</p>`
+ :gst.mode==='access'?`<form novalidate><h2>Session expirée</h2><p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">Pour votre sécurité, reconnectez-vous.</p><a class="btn" href="/" style="height:48px;justify-content:center;text-decoration:none">Se reconnecter</a>`
+ :`<form id="pw-form" novalidate><h2>${gst.setup?'Connexion':'Bienvenue'}</h2>
+ <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">${gst.setup?'Entrez le mot de passe de l\'équipe. Vous resterez connecté sur cet appareil.':'Première ouverture : choisissez le mot de passe que toute l\'équipe utilisera pour entrer.'}</p>
+ <label class="lb" for="gname" style="margin:0">Votre prénom</label><input id="gname" class="f" autocomplete="given-name" value="${esc(gname||(()=>{try{return localStorage.getItem('daily-name')||''}catch(_){return ''}})())}" required>
+ <label class="lb" for="gpw" style="margin:0">${gst.setup?'Mot de passe de l\'équipe':'Nouveau mot de passe (8 caractères min.)'}</label><input id="gpw" class="f" type="password" autocomplete="${gst.setup?'current-password':'new-password'}" required>
+ ${gst.setup?'':`<label class="lb" for="gpw2" style="margin:0">Confirmer</label><input id="gpw2" class="f" type="password" autocomplete="new-password" required>`}
+ ${gerr?`<div class="pct r" style="text-align:left">${esc(gerr)}</div>`:''}
+ <button class="btn" type="submit" style="height:48px;justify-content:center" ${gbusy?'disabled':''}>${gbusy?'Un instant…':gst.setup?'Entrer':'Créer et entrer'}</button>`}
  </form></main></div>`}
-function render(){if(mode==='gate'||mode==='login'){$('#root').innerHTML=gate();applyTheme();return}
+function render(){if(mode==='gate'||mode==='login'){if(mode==='gate'&&!gst)fetch('/api/auth/status',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{gst=d;render()}).catch(()=>{gst={mode:'access'};render()});$('#root').innerHTML=gate();applyTheme();return}
  if(mode==='loading'){$('#root').innerHTML=`<div class="gate"><div>${LOGO(56)}<p style="color:var(--mut)">Chargement…</p></div></div>`;return}
  const a=document.activeElement,fk=a&&a.dataset&&a.dataset.k,sel=fk&&a.selectionStart,sy=scrollY;
  $('#root').innerHTML=shell();scrollTo(0,sy);setSync();
@@ -738,11 +755,18 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 /* ---------- événements ---------- */
 const R=$('#root');
 R.addEventListener('submit',async e=>{const fid=e.target.id;
+ if(fid==='pw-form'){e.preventDefault();if(gbusy)return;const name=($('#gname')?.value||'').trim(),pw=$('#gpw')?.value||'';gerr='';gname=name;
+  if(!name){gerr='Indiquez votre prénom.'}else if(!gst.setup&&pw.length<8){gerr='8 caractères minimum.'}else if(!gst.setup&&pw!==($('#gpw2')?.value||'')){gerr='Les deux mots de passe ne correspondent pas.'}
+  if(gerr){render();return}gbusy=true;render();
+  try{const r=await fetch('/api/auth/'+(gst.setup?'login':'setup'),{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({name,password:pw})});
+   const d=await r.json().catch(()=>({}));if(r.ok){try{localStorage.setItem('daily-name',name)}catch(_){}location.reload();return}
+   if(r.status===409&&!gst.setup){gst.setup=true}gerr=d.error||'Connexion impossible.'}catch(_){gerr='Connexion impossible. Vérifiez le réseau.'}
+  gbusy=false;render();return}
  if(fid!=='login-form')return;e.preventDefault();const v=($('#lem')?.value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast('Entrez un email valide');$('#lem')?.focus();return}
  try{localStorage.setItem('daily-demo-user',v)}catch(_){}me=v;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData();autoCarry();render();loop()});
 R.addEventListener('click',e=>{
  if(e.target.closest('[data-stop]'))return;
- const lo=e.target.closest('[data-logout]');if(lo){clearCache();if(mode==='local'){e.preventDefault();try{localStorage.removeItem('daily-demo-user')}catch(_){}me='';mode='login';render()}return}
+ const lo=e.target.closest('[data-logout]');if(lo){clearCache();if(mode==='api'&&via==='password'){e.preventDefault();fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).finally(()=>location.reload());return}if(mode==='local'){e.preventDefault();try{localStorage.removeItem('daily-demo-user')}catch(_){}me='';mode='login';render()}return}
  const j=e.target.closest('[data-jump]');if(j){e.preventDefault();document.getElementById(j.dataset.jump)?.scrollIntoView({behavior:'smooth'});return}
  const sw=e.target.closest('[data-cset]');if(sw){const k=sw.dataset.cset,v=sw.getAttribute('aria-checked')!=='true';setCfg({[k]:v});if(k==='cache'&&!v)clearCache();if(k==='cache'&&v)saveCache();return}
  const md=e.target.closest('[data-mod]');if(md){const c=cfg();setCfg({modules:Object.assign({},c.modules,{[md.dataset.mod]:md.getAttribute('aria-checked')!=='true'})});return}
@@ -791,6 +815,7 @@ R.addEventListener('click',e=>{
  else if(a==='li-del'){const L=b.dataset.list,c=cfg(),arr=clone(c[L]);if(L!=='fields'&&arr.length<=1){toast('Gardez au moins un élément');return}arr.splice(+b.dataset.i,1);setCfg({[L]:arr})}
  else if(a==='resync'){if(mode!=='api'){toast('Mode démo : rien à synchroniser');return}sync(true).then(()=>{render();toast('Tout est rechargé')}).catch(err=>toast('Échec : '+err.message))}
  else if(a==='stats')showStats();
+ else if(a==='team-pw')teamPw();
  else if(a==='import')openImport();
  else if(a==='clear-cache'){clearCache();toast('Copie locale effacée')}
  else if(a==='del-ex'){let n=0;COLS.forEach(c=>Object.keys(S[c]).forEach(k=>{if(k.startsWith('ex-')){remove(c,k);n++}}));render();toast(n?n+' exemples supprimés':'Aucun exemple à supprimer')}
@@ -813,7 +838,7 @@ R.addEventListener('change',e=>{const t=e.target,d=t.dataset;
 });
 /* ---------- démarrage : copie locale d'abord (instantané), puis seulement les changements ---------- */
 (async()=>{const cached=loadCache();if(cached){mode='api';me=cached.me||''}applyTheme();render();
- try{const u=await api('GET','me');if(cached&&u.email!==cached.me){COLS.forEach(c=>S[c]={});rev=0}me=u.email;admin=!!u.admin;mode='api';await sync(!cached||rev===0)}
+ try{const u=await api('GET','me');if(cached&&u.email!==cached.me){COLS.forEach(c=>S[c]={});rev=0}me=u.email;admin=!!u.admin;via=u.via||'';mode='api';await sync(!cached||rev===0)}
  catch(e){if(mode==='gate')return;if(cached){setSync('off')}else{let u='';try{u=localStorage.getItem('daily-demo-user')||''}catch(_){}if(!u){mode='login';render();return}me=u;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData()}}
  applyTheme();autoCarry();render();loop();
 })();

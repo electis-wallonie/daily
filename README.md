@@ -82,7 +82,11 @@ npm run db:create                  # notez le database_id affiché
 npx wrangler pages project create daily --production-branch main
 ```
 
-### 2. Protéger l'accès avec Cloudflare Access
+### 2. Protéger l'accès
+
+**Par défaut : mot de passe d'équipe.** Sans Cloudflare Access, l'app demande à la première visite de choisir un mot de passe commun (8 caractères minimum, stocké haché dans D1). Chacun entre ensuite son prénom et ce mot de passe une fois par appareil : la session dure un an. Il se change dans Réglages › Compte, ce qui déconnecte les autres appareils. Après 8 essais ratés, la connexion est bloquée 15 minutes.
+
+**Option : Cloudflare Access** (demande une carte bancaire chez Cloudflare, même pour l'offre gratuite). Dès que `ACCESS_AUD` est renseigné, l'app utilise Access à la place du mot de passe.
 
 Dans Cloudflare › **Zero Trust** (gratuit jusqu'à 50 personnes) :
 

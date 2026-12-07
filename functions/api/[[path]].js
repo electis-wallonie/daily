@@ -7,8 +7,11 @@
 // - Les suppressions sont des pierres tombales légères, purgées après 30 jours.
 // - Les données sont renvoyées telles qu'elles sont stockées (pas de re-sérialisation).
 //
-// Sécurité : chaque requête doit porter un jeton Cloudflare Access valide (signature,
-// audience, émetteur, expiration). ADMIN_EMAILS (facultatif) limite les opérations lourdes.
+// Sécurité, deux modes :
+// - Cloudflare Access configuré (ACCESS_AUD renseigné) : chaque requête doit porter un jeton Access valide.
+// - Sinon : mot de passe d'équipe. Créé à la première visite, stocké haché (PBKDF2-SHA256) dans D1,
+//   puis session par cookie signé (HMAC-SHA256, HttpOnly, Secure). Essais limités contre le forçage.
+// ADMIN_EMAILS (facultatif) limite les opérations lourdes.
 
 const COLS = new Set(['tasks', 'clients', 'cats', 'notes', 'reviews', 'config', 'pays', 'pw']);
 const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -45,12 +48,123 @@ function readToken(req) {
   const m = (req.headers.get('Cookie') || '').match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
   return m ? m[1] : null;
 }
+const accessOn = (env) => !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD && !/REMPLACEZ/.test(env.ACCESS_AUD));
+
+/* ---------- mot de passe d'équipe (quand Access n'est pas configuré) ---------- */
+const enc = new TextEncoder();
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const unhex = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+const PBKDF2_ITER = 100000;
+const SESSION_DAYS = 365;
+async function pwHash(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: PBKDF2_ITER, hash: 'SHA-256' }, k, 256));
+}
+async function hmac(keyHex, msg) {
+  const k = await crypto.subtle.importKey('raw', unhex(keyHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
+}
+function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+async function authTable(DB) {
+  await DB.prepare('CREATE TABLE IF NOT EXISTS auth (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID').run();
+  const { results } = await DB.prepare('SELECT k, v FROM auth').all();
+  const m = {}; for (const r of results) m[r.k] = r.v; return m;
+}
+const cookieName = 'daily_s';
+function readCookie(req) {
+  const m = (req.headers.get('Cookie') || '').match(new RegExp('(?:^|;\\s*)' + cookieName + '=([^;]+)'));
+  return m ? m[1] : null;
+}
+function setCookie(value, maxAge) {
+  return `${cookieName}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+async function sessionUser(req, env) {
+  const c = readCookie(req);
+  if (!c) throw new Error('no session');
+  const [p, sig] = c.split('.');
+  if (!p || !sig) throw new Error('format');
+  const a = await authTable(env.DB);
+  if (!a.key || !same(await hmac(a.key, p), sig)) throw new Error('signature');
+  const d = JSON.parse(unb64u(p));
+  if (!d.exp || d.exp < Date.now() / 1000) throw new Error('exp');
+  return String(d.n || 'équipe');
+}
+async function issueSession(env, name) {
+  const a = await authTable(env.DB);
+  const p = b64u(JSON.stringify({ n: name, exp: Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400 }));
+  return setCookie(`${p}.${await hmac(a.key, p)}`, SESSION_DAYS * 86400);
+}
+const cleanName = (n) => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+const MAX_FAILS = 8, LOCK_MIN = 15;
+
+async function authRoutes(route, m, request, env) {
+  const DB = env.DB;
+  if (route === 'auth/status' && m === 'GET') {
+    if (accessOn(env)) return json({ mode: 'access' });
+    const a = await authTable(DB);
+    return json({ mode: 'password', setup: !!a.hash });
+  }
+  if (accessOn(env)) return json({ error: 'access' }, 404);
+  let body = {};
+  if (m === 'POST') { const t = (await request.text()).slice(0, 4000); if (t) { try { body = JSON.parse(t); } catch (_) { return json({ error: 'bad json' }, 400); } } }
+  const name = cleanName(body.name), pw = String(body.password || '');
+  if (route === 'auth/setup' && m === 'POST') {
+    const a = await authTable(DB);
+    if (a.hash) return json({ error: 'Le mot de passe existe déjà.' }, 409);
+    if (!name) return json({ error: 'Indiquez votre prénom.' }, 400);
+    if (pw.length < 8) return json({ error: '8 caractères minimum.' }, 400);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = hex(crypto.getRandomValues(new Uint8Array(32)));
+    // INSERT OR IGNORE : si deux personnes créent en même temps, seule la première compte.
+    const r = await DB.prepare("INSERT OR IGNORE INTO auth (k, v) VALUES ('hash', ?1)").bind(hex(salt) + ':' + (await pwHash(pw, salt))).run();
+    if (!r.meta.changes) return json({ error: 'Le mot de passe existe déjà.' }, 409);
+    await DB.prepare("INSERT OR REPLACE INTO auth (k, v) VALUES ('key', ?1)").bind(key).run();
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json', 'set-cookie': await issueSession(env, name) } });
+  }
+  if (route === 'auth/login' && m === 'POST') {
+    const a = await authTable(DB);
+    if (!a.hash) return json({ error: 'setup' }, 409);
+    const f = JSON.parse(a.fails || '{"n":0,"t":0}'), now = Date.now();
+    if (f.n >= MAX_FAILS && now - f.t < LOCK_MIN * 60000) return json({ error: `Trop d'essais. Réessayez dans ${LOCK_MIN} minutes.` }, 429);
+    if (!name) return json({ error: 'Indiquez votre prénom.' }, 400);
+    const [saltHex, h] = a.hash.split(':');
+    if (!same(await pwHash(pw, unhex(saltHex)), h)) {
+      const n = now - f.t < LOCK_MIN * 60000 ? f.n + 1 : 1;
+      await DB.prepare("INSERT OR REPLACE INTO auth (k, v) VALUES ('fails', ?1)").bind(JSON.stringify({ n, t: now })).run();
+      return json({ error: 'Mot de passe incorrect.' }, 401);
+    }
+    if (a.fails) await DB.prepare("DELETE FROM auth WHERE k = 'fails'").run();
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json', 'set-cookie': await issueSession(env, name) } });
+  }
+  if (route === 'auth/logout' && m === 'POST') {
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json', 'set-cookie': setCookie('', 0) } });
+  }
+  if (route === 'auth/change' && m === 'POST') {
+    let who; try { who = await sessionUser(request, env); } catch (_) { return json({ error: 'unauthorized' }, 401); }
+    const a = await authTable(DB);
+    const [saltHex, h] = a.hash.split(':');
+    if (!same(await pwHash(String(body.current || ''), unhex(saltHex)), h)) return json({ error: 'Mot de passe actuel incorrect.' }, 401);
+    if (pw.length < 8) return json({ error: '8 caractères minimum.' }, 400);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    // Nouvelle clé de session : tous les appareils devront se reconnecter avec le nouveau mot de passe.
+    await DB.batch([
+      DB.prepare("INSERT OR REPLACE INTO auth (k, v) VALUES ('hash', ?1)").bind(hex(salt) + ':' + (await pwHash(pw, salt))),
+      DB.prepare("INSERT OR REPLACE INTO auth (k, v) VALUES ('key', ?1)").bind(hex(crypto.getRandomValues(new Uint8Array(32)))),
+    ]);
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json', 'set-cookie': await issueSession(env, who) } });
+  }
+  return null;
+}
+
 async function auth(req, env) {
   const host = new URL(req.url).hostname;
   if (env.DEV_NO_AUTH === '1' && (host === 'localhost' || host === '127.0.0.1')) return 'dev@localhost';
+  if (!accessOn(env)) return sessionUser(req, env);
   const team = env.ACCESS_TEAM_DOMAIN, aud = env.ACCESS_AUD;
   const token = readToken(req);
-  if (!token || !team || !aud || /REMPLACEZ|^$/.test(aud)) throw new Error('no token');
+  if (!token) throw new Error('no token');
   const [h, p, s] = token.split('.');
   if (!h || !p || !s) throw new Error('format');
   const header = b64urlJSON(h), payload = b64urlJSON(p);
@@ -122,15 +236,22 @@ async function writeOps(DB, ops, email) {
 }
 
 export async function onRequest({ request, env, params }) {
-  let email;
-  try { email = await auth(request, env); } catch (_) { return json({ error: 'unauthorized' }, 401); }
   const parts = Array.isArray(params.path) ? params.path : [params.path].filter(Boolean);
   const route = parts.join('/');
   const m = request.method;
+  if (route.startsWith('auth/')) {
+    // Protection CSRF simple : les POST doivent venir de la même origine.
+    const o = request.headers.get('Origin');
+    if (m === 'POST' && o && o !== new URL(request.url).origin) return json({ error: 'origin' }, 403);
+    try { const r = await authRoutes(route, m, request, env); if (r) return r; } catch (e) { return json({ error: 'server' }, 500); }
+    return json({ error: 'not found' }, 404);
+  }
+  let email;
+  try { email = await auth(request, env); } catch (_) { return json({ error: 'unauthorized' }, 401); }
   const DB = env.DB;
 
   try {
-    if (route === 'me' && m === 'GET') return json({ email, admin: isAdmin(env, email) });
+    if (route === 'me' && m === 'GET') return json({ email, admin: isAdmin(env, email), via: accessOn(env) ? 'access' : 'password' });
 
     if (route === 'sync' && m === 'GET') {
       const since = Math.max(0, parseInt(new URL(request.url).searchParams.get('since') || '0', 10) || 0);
