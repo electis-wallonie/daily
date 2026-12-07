@@ -257,8 +257,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clone=o=>JSON.parse(JSON.stringify(o||{}));
-const COLS=['tasks','clients','cats','notes','reviews','config','pays','vault'];
-const S={tasks:{},clients:{},cats:{},notes:{},reviews:{},config:{},pays:{},vault:{}};
+const COLS=['tasks','clients','cats','notes','reviews','config','pays','pw'];
+const S={tasks:{},clients:{},cats:{},notes:{},reviews:{},config:{},pays:{},pw:{}};
 let mode='loading',me='',admin=false,dirty=false;
 /* ---------- icônes Daily ---------- */
 const P={jour:'<path d="M3 17.5h18M6.5 17.5a5.5 5.5 0 0 1 11 0M12 5v2.5M5.3 9.2l1.6 1.6M18.7 9.2l-1.6 1.6M8 21h8"/>',
@@ -299,7 +299,7 @@ const DEF={appName:'Daily',team:'',home:'jour',modules:{semaine:true,clients:tru
  kinds:[{id:'prospect',label:'Prospect'},{id:'client',label:'Client'}],fields:[],
  labels:{invalide:'Invalide',attente:'En attente',valide:'Validé'},colorRule:'worst',autoValidate:true,undoSec:5,
  currency:'EUR',payAhead:3,payLabels:{attente:'En attente',paye:'Payé',invalide:'Invalide'},
- theme:'auto',accent:'#2f6bff',density:'comfort',syncSec:20,cache:true,vaultLock:5};
+ theme:'auto',accent:'#2f6bff',density:'comfort',syncSec:20,cache:true};
 const OBJ=['modules','colLabels','labels','payLabels'];
 function cfg(){const raw=S.config.main||{},c=Object.assign({},DEF,raw);OBJ.forEach(k=>c[k]=Object.assign({},DEF[k],raw[k]));
  ['rdvDays','reviewFields','kinds'].forEach(k=>{if(!Array.isArray(c[k])||!c[k].length)c[k]=DEF[k]});if(!Array.isArray(c.fields))c.fields=[];['y','n'].forEach(x=>{const v=String(c.colLabels[x]);if(v.includes('·'))c.colLabels[x]=v.split('·').pop().trim()||DEF.colLabels[x]});return c}
@@ -550,86 +550,33 @@ function openForm(cid,ans0,onSave,who){const k=S.cats[cid];if(!k)return;const an
  o.addEventListener('change',e=>{if(e.target.dataset.a&&onSave)onSave(clone(ans))});
  o.querySelector('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(pv.textContent);toast('Prompt copié')}catch(e){const r=document.createRange();r.selectNodeContents(pv);const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Texte sélectionné : Cmd/Ctrl + C')}};}
 let tplPos=null;
-/* ================= MOTS DE PASSE : coffre chiffré dans le navigateur ================= */
-/* Le mot de passe maître ne quitte jamais l'appareil. Clé : PBKDF2-SHA256 (600 000 tours) → AES-GCM 256.
-   Le serveur ne stocke qu'un bloc chiffré, lisible par son seul propriétaire. */
-const V={key:null,data:null,salt:null,iter:600000,iv:'',lockT:null,show:new Set(),search:'',cat:'all',err:'',busy:false};
-let vid='';
-function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
-const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function vaultId(){if(!me){vid='';return ''}const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(me.toLowerCase()));vid='u'+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);return vid}
-async function deriveKey(pw,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function vDecrypt(key,d){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(d.iv)},key,ub64(d.ct));return JSON.parse(new TextDecoder().decode(pt))}
-async function vSeal(){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},V.key,new TextEncoder().encode(JSON.stringify(V.data)));V.iv=b64(iv);
- const doc={v:1,salt:b64(V.salt),iter:V.iter,iv:V.iv,ct:b64(ct)};if(JSON.stringify(doc).length>88000)toast('Coffre presque plein : supprimez des entrées inutiles');save('vault',vid,doc)}
-async function vCreate(pw){V.salt=crypto.getRandomValues(new Uint8Array(16));V.iter=600000;V.key=await deriveKey(pw,V.salt,V.iter);V.data={items:[]};await vSeal();armLock()}
-async function vUnlock(pw){const d=S.vault[vid],salt=ub64(d.salt),k=await deriveKey(pw,salt,d.iter||600000),data=await vDecrypt(k,d);V.key=k;V.salt=salt;V.iter=d.iter||600000;V.iv=d.iv;V.data=data;armLock()}
-function vLock(){V.key=null;V.data=null;V.show.clear();V.err='';clearTimeout(V.lockT);if(tab()==='motsdepasse'&&!document.querySelector('.ov'))render()}
-function armLock(){clearTimeout(V.lockT);if(V.key)V.lockT=setTimeout(()=>{document.querySelectorAll('.ov[data-vault]').forEach(o=>o.remove());vLock()},(+cfg().vaultLock||5)*60000)}
-['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{if(V.key)armLock()},{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&V.key){clearTimeout(V.lockT);V.lockT=setTimeout(vLock,60000)}else if(V.key)armLock()});
-async function vRefresh(){const d=S.vault[vid];if(!V.key||!d||d.iv===V.iv)return;try{V.data=await vDecrypt(V.key,d);V.iv=d.iv;schedule()}catch(e){vLock()}}
-function pwScore(p){p=p||'';let s=0;if(p.length>=10)s++;if(p.length>=14)s++;if(/[a-z]/.test(p)&&/[A-Z]/.test(p))s++;if(/\d/.test(p))s++;if(/[^A-Za-z0-9]/.test(p))s++;return p.length<8?0:Math.min(4,Math.max(1,s-1))}
-const SCORE=[['Trop court','r',8],['Faible','r',30],['Moyen','o',55],['Bon','g',80],['Excellent','g',100]];
-const meter=p=>{const [l,k,w]=SCORE[pwScore(p)];return `<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><div class="bar" style="flex:1;height:6px"><i style="width:${p?w:0}%;background:var(--${k})"></i></div><span class="pct ${k}" style="min-width:70px;font-size:13px">${p?l:''}</span></div>`};
-function genPw(n=20){const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?-_+=',r=crypto.getRandomValues(new Uint32Array(n));let s='';for(const x of r)s+=cs[x%cs.length];return s}
-async function copySecret(text,what){try{await navigator.clipboard.writeText(text);toast(what+' copié · effacé du presse-papiers dans 30 s');setTimeout(()=>{navigator.clipboard.writeText('').catch(()=>{})},30000)}catch(e){toast('Copie impossible sur cet appareil')}}
-const host=u=>{try{return new URL(/^https?:\/\//.test(u)?u:'https://'+u).hostname.replace(/^www\./,'')}catch(e){return ''}};
-const VCATS=['Google','Réseaux sociaux','Banque','Outils de travail','Clients','Autre'];
-function vPass(){const c=cfg(),d=vid&&S.vault[vid],demo=mode==='local';
- if(V.key&&d&&d.iv!==V.iv)vRefresh();
- const warn=demo?`<div class="lnote" style="margin-bottom:16px">${ic('inutile',18,';color:var(--ot)')}<span><b>Version d'aperçu publique.</b> Le coffre est chiffré, mais il reste dans ce navigateur, sur un site public. N'y mettez pas vos vrais mots de passe avant le déploiement sur Cloudflare.</span></div>`:'';
- const head=(sub)=>`<div class="top"><div><div class="eyebrow">${sub}</div><h1>Mots de passe</h1></div>${V.key?`<div class="row"><label class="add" style="margin:0;width:min(260px,100%);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge)">${ic('search',18)}<input id="vsearch" data-k="vsearch" placeholder="Rechercher" aria-label="Rechercher un mot de passe" value="${esc(V.search)}" autocomplete="off"></label><button class="btn ghost sm" data-act="v-lock">${ic('lock',16)}Verrouiller</button><button class="btn" data-act="v-new">${ic('plus',18)}Mot de passe</button></div>`:''}</div>`;
- if(!vid)return head('')+'<div class="empty">Connectez-vous pour utiliser le coffre.</div>';
- const lockCard=(title,sub,form)=>`<section class="card" style="max-width:520px;margin:20px auto;padding:32px;text-align:center"><div style="width:64px;height:64px;border-radius:20px;background:var(--btn);color:var(--btnt);display:grid;place-items:center;margin:0 auto 16px">${ic('lock',30)}</div><h2 style="font-size:24px">${title}</h2><p style="color:var(--mut);font-size:15px;line-height:1.5;margin:8px 0 18px">${sub}</p>${form}</section>`;
- if(!d)return head('Coffre chiffré, rien que pour vous')+warn+lockCard('Créez votre coffre','Un mot de passe maître protège tous les autres. Il ne quitte jamais votre appareil : personne d\'autre ne peut lire le coffre, ni l\'équipe, ni l\'administrateur, ni le serveur.',
-  `<form id="v-create" style="display:flex;flex-direction:column;gap:10px;text-align:left"><label class="lb" for="vm1" style="margin:0">Mot de passe maître</label><input id="vm1" class="f" type="password" autocomplete="new-password" minlength="10" required><div id="vm1m">${meter('')}</div><label class="lb" for="vm2" style="margin:0">Confirmez-le</label><input id="vm2" class="f" type="password" autocomplete="new-password" required>
-  <div class="lnote">${ic('inutile',18,';color:var(--rt)')}<span><b>S'il est oublié, il ne peut pas être retrouvé.</b> C'est le prix d'un coffre que personne d'autre ne peut ouvrir. Notez-le sur papier, rangé en lieu sûr.</span></div>${V.err?`<div class="pct r" style="text-align:left">${esc(V.err)}</div>`:''}<button class="btn" type="submit" style="height:48px;justify-content:center" ${V.busy?'disabled':''}>${V.busy?'Création…':'Créer mon coffre'}</button></form>`);
- if(!V.key)return head('Verrouillé')+warn+lockCard('Coffre verrouillé','Entrez votre mot de passe maître.',
-  `<form id="v-unlock" style="display:flex;flex-direction:column;gap:10px"><input id="vpw" class="f" type="password" autocomplete="off" aria-label="Mot de passe maître" placeholder="Mot de passe maître" required>${V.err?`<div class="pct r">${esc(V.err)}</div>`:''}<button class="btn" type="submit" style="height:48px;justify-content:center" ${V.busy?'disabled':''}>${V.busy?'Ouverture…':'Déverrouiller'}</button></form>`);
- const items=(V.data.items||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')),s=V.search.toLowerCase(),catsUsed=[...new Set(items.map(x=>x.cat||'Autre'))];
- const list=items.filter(x=>(V.cat==='all'||(x.cat||'Autre')===V.cat)&&(!s||[x.name,x.url,x.login,x.note,x.cat].join(' ').toLowerCase().includes(s)));
+/* ================= MOTS DE PASSE : carnet de comptes, partagé avec l'équipe ================= */
+/* Une fiche par compte (collection « pw ») : application, identifiant, mot de passe, note. */
+const V={show:new Set(),search:''};
+async function copyText(text,what){try{await navigator.clipboard.writeText(text);toast(what+' copié')}catch(e){toast('Copie impossible sur cet appareil')}}
+function vPass(){const items=Object.entries(S.pw).map(([id,x])=>Object.assign({id},x)).sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr',{sensitivity:'base'})),s=V.search.toLowerCase().trim();
+ const list=items.filter(x=>!s||[x.name,x.login,x.note].join(' ').toLowerCase().includes(s));
  const colr=n=>['#2f6bff','#6e56cf','#0f8a8a','#d9480f','#1f9d55','#c62f35','#5c5c64'][[...(n||'?')].reduce((a,ch)=>a+ch.charCodeAt(0),0)%7];
- const weak=items.filter(x=>pwScore(x.password)<2).length;
- return head(`${items.length} entrée${items.length>1?'s':''} · chiffré · se verrouille après ${c.vaultLock} min sans activité`)+warn+
- `<div class="row" style="margin-bottom:14px">${[['all','Tout']].concat(catsUsed.map(k=>[k,k])).map(([v,l])=>`<button class="btn ${V.cat===v?'':'ghost'} sm" data-act="v-cat" data-v="${esc(v)}">${esc(l)}</button>`).join('')}${weak?`<span class="pill o" style="margin-left:auto"><span class="dot"></span>${weak} mot${weak>1?'s':''} de passe faible${weak>1?'s':''}</span>`:''}</div>
- <div class="list">${list.length?list.map(x=>{const shown=V.show.has(x.id),sc=pwScore(x.password);return `<div class="cl" data-act="v-open" data-id="${esc(x.id)}" style="padding-left:16px"><span class="av" style="background:${colr(x.name)};color:#fff">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span>
- <div class="ci"><b>${esc(x.name||'Sans nom')}</b><span>${esc(x.login||'—')}${x.url?' · '+esc(host(x.url)):''}</span></div>
- <code style="font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="hide-m">${shown?esc(x.password||''):'••••••••••'}</code>${sc<2&&x.password?'<span class="dot o" title="Mot de passe faible"></span>':''}
- <button class="ib" data-act="v-eye" data-id="${esc(x.id)}" aria-label="${shown?'Masquer':'Afficher'} le mot de passe">${ic(shown?'eyeoff':'eye',18)}</button>
- <button class="ib" data-act="v-cu" data-id="${esc(x.id)}" aria-label="Copier l'identifiant">${ic('user',18)}</button>
- <button class="ib" data-act="v-cp" data-id="${esc(x.id)}" aria-label="Copier le mot de passe" style="color:var(--ink)">${ic('copy',18)}</button></div>`}).join(''):`<div class="empty">${items.length?'Aucune entrée ne correspond.':'Votre coffre est vide. Ajoutez votre premier mot de passe.'}</div>`}</div>
- <div class="row" style="margin-top:16px;justify-content:space-between"><span class="eyebrow" style="font-size:13px">Le coffre est enregistré chiffré, puis synchronisé sur vos appareils.</span><div class="row"><button class="btn ghost sm" data-act="v-master">Changer le mot de passe maître</button><button class="btn ghost sm" data-act="v-export">Exporter (CSV)</button></div></div>`}
-function vEdit(id){const x=id?(V.data.items||[]).find(y=>y.id===id):null,e=x?Object.assign({},x):{id:uid(),name:'',url:'',login:'',password:'',cat:'',note:''};
- const o=sheet(`<div class="ph"><h2>${x?esc(x.name||'Mot de passe'):'Nouveau mot de passe'}</h2><button class="btn sm ghost" data-close>Annuler</button></div>
- <form id="v-form" autocomplete="off"><div class="grp2"><div class="two"><div><label class="lb" for="ve-n">Nom</label><input id="ve-n" class="f" name="name" value="${esc(e.name)}" placeholder="Google, Canva, Banque…" required></div><div><label class="lb" for="ve-c">Catégorie</label><input id="ve-c" class="f" name="cat" list="ve-cl" value="${esc(e.cat||'')}"><datalist id="ve-cl">${VCATS.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></div></div>
- <label class="lb" for="ve-u">Site ou application</label><input id="ve-u" class="f" name="url" value="${esc(e.url||'')}" placeholder="accounts.google.com" inputmode="url">
- <label class="lb" for="ve-l">Identifiant</label><input id="ve-l" class="f" name="login" value="${esc(e.login||'')}" placeholder="email ou nom d'utilisateur" autocomplete="off">
- <label class="lb" for="ve-p">Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="ve-p" class="f" name="password" type="password" value="${esc(e.password||'')}" autocomplete="new-password" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace"><button type="button" class="ib" id="ve-eye" aria-label="Afficher">${ic('eye',18)}</button><button type="button" class="btn ghost sm" id="ve-gen" style="height:44px">Générer</button></div><div id="ve-m">${meter(e.password)}</div>
- <label class="lb" for="ve-no">Note</label><textarea id="ve-no" class="f" name="note" placeholder="Questions de sécurité, code de récupération…">${esc(e.note||'')}</textarea></div>
+ return `<div class="top"><div><div class="eyebrow">${items.length} compte${items.length>1?'s':''}</div><h1>Mots de passe</h1></div><div class="row"><label class="add" style="margin:0;width:min(260px,100%);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge)">${ic('search',18)}<input id="vsearch" data-k="vsearch" placeholder="Rechercher" aria-label="Rechercher un compte" value="${esc(V.search)}" autocomplete="off"></label><button class="btn" data-act="v-new">${ic('plus',18)}Nouveau compte</button></div></div>
+ <div class="list">${list.length?list.map(x=>{const shown=V.show.has(x.id);return `<div class="cl" data-act="v-open" data-id="${esc(x.id)}" style="padding-left:16px"><span class="av" style="background:${colr(x.name)};color:#fff">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span>
+ <div class="ci"><b>${esc(x.name||'Sans nom')}</b><span>${esc(x.login||'—')}${x.note?' · '+esc(x.note.split('\n')[0]):''}</span></div>
+ <code style="font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="hide-m">${x.password?(shown?esc(x.password):'••••••••••'):''}</code>
+ ${x.password?`<button class="ib" data-act="v-eye" data-id="${esc(x.id)}" aria-label="${shown?'Masquer':'Afficher'} le mot de passe">${ic(shown?'eyeoff':'eye',18)}</button>`:''}
+ ${x.login?`<button class="ib" data-act="v-cu" data-id="${esc(x.id)}" aria-label="Copier l'identifiant">${ic('user',18)}</button>`:''}
+ ${x.password?`<button class="ib" data-act="v-cp" data-id="${esc(x.id)}" aria-label="Copier le mot de passe" style="color:var(--ink)">${ic('copy',18)}</button>`:''}</div>`}).join(''):`<div class="empty">${items.length?'Aucun compte ne correspond.':'Aucun compte pour l\'instant. Cliquez sur « Nouveau compte » pour noter le premier.'}</div>`}</div>`}
+function vEdit(id){const x=id&&S.pw[id],e=Object.assign({name:'',login:'',password:'',note:''},x||{}),nid=id||uid();
+ const o=sheet(`<div class="ph"><h2>${x?esc(x.name||'Compte'):'Nouveau compte'}</h2><button class="btn sm ghost" data-close>Annuler</button></div>
+ <form id="v-form" autocomplete="off"><div class="grp2">
+ <label class="lb" for="ve-n">Application</label><input id="ve-n" class="f" name="name" value="${esc(e.name)}" placeholder="Canva, Gmail, Netflix…" required>
+ <label class="lb" for="ve-l">Adresse mail / identifiant</label><input id="ve-l" class="f" name="login" value="${esc(e.login)}" placeholder="moi@exemple.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <label class="lb" for="ve-p">Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="ve-p" class="f" name="password" type="${x?'password':'text'}" value="${esc(e.password)}" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace"><button type="button" class="ib" id="ve-eye" aria-label="Afficher ou masquer">${ic('eye',18)}</button></div>
+ <label class="lb" for="ve-no">Note</label><textarea id="ve-no" class="f" name="note" placeholder="Compte pro, question secrète, code de récupération…">${esc(e.note)}</textarea></div>
  <div class="row" style="margin-top:16px;justify-content:space-between">${x?`<button type="button" class="btn dng" id="ve-del">${ic('trash',18)}Supprimer</button>`:'<span></span>'}<button class="btn" type="submit" style="height:46px">Enregistrer</button></div></form>`);
- o.dataset.vault='1';const f=o.querySelector('#v-form'),p=o.querySelector('#ve-p');
- p.addEventListener('input',()=>o.querySelector('#ve-m').innerHTML=meter(p.value));
+ const f=o.querySelector('#v-form'),p=o.querySelector('#ve-p');setTimeout(()=>o.querySelector(x?'#ve-p':'#ve-n')?.focus(),50);
  o.querySelector('#ve-eye').onclick=()=>{p.type=p.type==='password'?'text':'password'};
- o.querySelector('#ve-gen').onclick=()=>{p.value=genPw();p.type='text';o.querySelector('#ve-m').innerHTML=meter(p.value)};
- f.onsubmit=async ev=>{ev.preventDefault();if(!V.key){closeSheet(o);return}const fd=new FormData(f),n={id:e.id,updated:Date.now()};['name','cat','url','login','password','note'].forEach(k=>{const v=String(fd.get(k)||'').trim();if(v)n[k]=k==='password'?String(fd.get(k)):v});
-  if(!n.name){toast('Donnez un nom');return}const arr=V.data.items||(V.data.items=[]),i=arr.findIndex(y=>y.id===e.id);if(i>=0)arr[i]=n;else arr.push(n);await vSeal();closeSheet(o);toast('Enregistré, chiffré')};
- const del=o.querySelector('#ve-del');if(del)del.onclick=async()=>{const old=V.data.items.find(y=>y.id===e.id);V.data.items=V.data.items.filter(y=>y.id!==e.id);await vSeal();closeSheet(o);toast('Supprimé',async()=>{if(!V.key)return;V.data.items.push(old);await vSeal();render()})}}
-function vMaster(){const o=sheet(`<div class="ph"><h2>Changer le mot de passe maître</h2><button class="btn sm ghost" data-close>Annuler</button></div>
- <form id="vm-form" class="grp2" autocomplete="off"><label class="lb" for="vc0">Mot de passe actuel</label><input id="vc0" class="f" type="password" autocomplete="off" required><label class="lb" for="vc1">Nouveau</label><input id="vc1" class="f" type="password" autocomplete="new-password" required><div id="vcm">${meter('')}</div><label class="lb" for="vc2">Confirmez</label><input id="vc2" class="f" type="password" autocomplete="new-password" required>
- <button class="btn" type="submit" style="width:100%;height:46px;justify-content:center;margin-top:14px">Changer</button></form>`);o.dataset.vault='1';
- o.querySelector('#vc1').addEventListener('input',e=>o.querySelector('#vcm').innerHTML=meter(e.target.value));
- o.querySelector('#vm-form').onsubmit=async ev=>{ev.preventDefault();const a=o.querySelector('#vc0').value,b=o.querySelector('#vc1').value,c2=o.querySelector('#vc2').value;
-  try{await vDecrypt(await deriveKey(a,V.salt,V.iter),S.vault[vid])}catch(e){toast('Mot de passe actuel incorrect');return}
-  if(b.length<10){toast('10 caractères minimum');return}if(b!==c2){toast('Les deux mots de passe ne correspondent pas');return}
-  V.salt=crypto.getRandomValues(new Uint8Array(16));V.key=await deriveKey(b,V.salt,V.iter);await vSeal();closeSheet(o);toast('Mot de passe maître changé')}}
-function vExport(){const o=sheet(`<div class="ph"><h2>Exporter les mots de passe</h2><button class="btn sm ghost" data-close>Annuler</button></div>
- <div class="lnote" style="margin-top:8px">${ic('inutile',18,';color:var(--rt)')}<span>Le fichier sera <b>en clair</b>, lisible par quiconque l'ouvre. Il sert à passer à un autre gestionnaire (format accepté par Bitwarden, 1Password, Chrome et Apple). Supprimez-le juste après.</span></div>
- <form id="vx-form" class="grp2" autocomplete="off"><label class="lb" for="vx0">Mot de passe maître</label><input id="vx0" class="f" type="password" autocomplete="off" required><button class="btn" type="submit" style="width:100%;height:46px;justify-content:center;margin-top:14px">Télécharger le CSV</button></form>`);o.dataset.vault='1';
- o.querySelector('#vx-form').onsubmit=async ev=>{ev.preventDefault();let data;try{data=await vDecrypt(await deriveKey(o.querySelector('#vx0').value,V.salt,V.iter),S.vault[vid])}catch(e){toast('Mot de passe maître incorrect');return}
-  const q=v=>{v=v==null?'':String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const rows=[['name','url','username','password','note','folder']].concat((data.items||[]).map(x=>[x.name,x.url,x.login,x.password,x.note,x.cat]));
-  download('mots-de-passe-'+today()+'.csv',rows.map(r=>r.map(q).join(',')).join('\r\n'),'text/csv');closeSheet(o)}}
+ const del=o.querySelector('#ve-del');if(del)del.onclick=()=>{const old=S.pw[nid];remove('pw',nid);V.show.delete(nid);closeSheet(o);toast('Compte supprimé',()=>{save('pw',nid,old);render()})};
+ f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),n={updated:Date.now()};['name','login','password','note'].forEach(k=>{const v=String(fd.get(k)||'');if(v.trim())n[k]=k==='password'?v:v.trim()});
+  if(!n.name){toast('Indiquez l\'application');return}save('pw',nid,n);closeSheet(o);toast('Compte enregistré')}}
 /* ================= EXPORT / IMPORT ================= */
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
 const stamp=()=>today()+'_'+new Date().toTimeString().slice(0,5).replace(':','h');
@@ -675,7 +622,7 @@ function openImport(){const inp=document.createElement('input');inp.type='file';
  <button class="btn" id="imgo" style="width:100%;height:48px;justify-content:center;margin-top:14px">${ic('ul',18)}Importer</button>`);
  let how='merge';o.querySelector('#im').onclick=e=>{const x=e.target.closest('button');if(!x||x.disabled)return;how=x.dataset.v;o.querySelectorAll('#im button').forEach(y=>y.classList.toggle('on',y===x));o.querySelector('#imc').style.display=how==='replace'?'':'none';o.querySelector('#imh').textContent=how==='replace'?'Toutes les données actuelles sont effacées, puis remplacées par la sauvegarde. Exportez d\'abord une copie.':'Les éléments de la sauvegarde sont ajoutés ou mis à jour ; le reste est conservé.'};
  o.querySelector('#imgo').onclick=async e=>{const btn=e.currentTarget;if(how==='replace'&&o.querySelector('#imx').value.trim().toUpperCase()!=='REMPLACER'){toast('Tapez REMPLACER pour confirmer');return}btn.disabled=true;
-  const ops=[];COLS.forEach(c=>Object.entries(b.data[c]||{}).forEach(([i,d])=>{if(c==='vault'&&i!==vid)return;if(/^[A-Za-z0-9_.:-]{1,80}$/.test(i)&&d&&typeof d==='object')ops.push([c,i,pack(d,c==='config')])}));
+  const ops=[];COLS.forEach(c=>Object.entries(b.data[c]||{}).forEach(([i,d])=>{if(/^[A-Za-z0-9_.:-]{1,80}$/.test(i)&&d&&typeof d==='object')ops.push([c,i,pack(d,c==='config')])}));
   const bar=o.querySelector('#imp');bar.style.display='';const fill=bar.firstChild;
   try{if(mode==='api'){await flush();if(how==='replace')await api('POST','wipe');for(let i=0;i<ops.length;i+=40){await api('POST','batch',{ops:ops.slice(i,i+40)});fill.style.width=Math.round((i+40)/ops.length*100)+'%'}await sync(true)}
    else{if(how==='replace')COLS.forEach(c=>S[c]={});ops.forEach(([c,i,d])=>S[c][i]=d);saveLocal()}
@@ -687,7 +634,7 @@ function vReglages(){const c=cfg(),W=['L','M','M','J','V','S','D'],WI=[1,2,3,4,5
  const sel=(k,opts,v,lab)=>`<select class="f" data-cin="${k}" aria-label="${esc(lab)}">${opts.map(([val,l])=>`<option value="${esc(val)}" ${String(v)===String(val)?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
  const txt=(k,v,lab,ph)=>`<input class="f" data-cin="${k}" value="${esc(v)}" aria-label="${esc(lab)}" placeholder="${esc(ph||'')}">`;
  const obj=(k,sub,v,lab)=>`<input class="f" data-cobj="${k}" data-sub="${sub}" value="${esc(v)}" aria-label="${esc(lab)}" style="flex:1 1 120px;min-width:0;width:auto">`;
- const S_=[['general','Général'],['rdv','Rdv & récap'],['taches','Tâches'],['clients-r','Clients & missions'],['payer-r','À payer'],['coffre','Mots de passe'],['apparence','Apparence'],['sync','Synchro & utilisation'],['donnees','Export & sauvegarde'],['compte','Compte']];
+ const S_=[['general','Général'],['rdv','Rdv & récap'],['taches','Tâches'],['clients-r','Clients & missions'],['payer-r','À payer'],['apparence','Apparence'],['sync','Synchro & utilisation'],['donnees','Export & sauvegarde'],['compte','Compte']];
  const sec=(id,t,body)=>`<section id="${id}"><h2 style="margin:6px 0 10px">${t}</h2><div class="grp">${body}</div></section>`;
  const row=(l,sub,ctrl)=>`<div class="sr"><div class="l">${l}${sub?`<span>${sub}</span>`:''}</div>${ctrl}</div>`;
  const list=(name,items,withType)=>`<div class="lists">${items.map((it,i)=>`<div class="li ${withType?'two':''}"><input class="f" data-li="${name}" data-i="${i}" data-p="label" value="${esc(it.label)}" aria-label="Libellé">${withType?`<select class="f" data-li="${name}" data-i="${i}" data-p="type" aria-label="Type">${[['text','Texte'],['number','Nombre'],['date','Date'],['link','Lien']].map(([v,l])=>`<option value="${v}" ${it.type===v?'selected':''}>${l}</option>`).join('')}</select>`:'<span></span>'}<button class="ib del" data-act="li-del" data-list="${name}" data-i="${i}" aria-label="Supprimer">${ic('trash',16)}</button></div>`).join('')}<button class="lnk" data-act="li-add" data-list="${name}">+ Ajouter</button></div>`;
@@ -717,7 +664,7 @@ function vReglages(){const c=cfg(),W=['L','M','M','J','V','S','D'],WI=[1,2,3,4,5
  ${sec('apparence','Apparence',row('Thème','',seg('theme',[['light','Clair'],['dark','Sombre'],['auto','Auto']],c.theme))
   +row('Densité','Compacte : plus de lignes à l\'écran.',seg('density',[['comfort','Confort'],['compact','Compacte']],c.density))
   +row('Couleur de sélection','',`<div class="sws">${[['#2f6bff','Bleu Signal'],['#6e56cf','Violet'],['#0f8a8a','Sarcelle'],['#d9480f','Orange brûlé'],['#5c5c64','Graphite']].map(([h,l])=>`<button style="background:${h}" class="${c.accent===h?'on':''}" data-accent="${h}" aria-label="${l}"></button>`).join('')}<input type="color" value="${esc(c.accent)}" data-cin="accent" aria-label="Couleur personnalisée" style="width:34px;height:30px;border:0;background:none;padding:0"></div>`))}
- ${sec('coffre','Mots de passe',row('Verrouiller le coffre après','Sans activité. Il se verrouille aussi 1 min après avoir quitté l\'onglet.',sel('vaultLock',[[1,'1 minute'],[5,'5 minutes'],[15,'15 minutes'],[30,'30 minutes']],c.vaultLock,'Verrouillage'))+row('Où sont-ils stockés ?','Chiffrés sur votre appareil avec votre mot de passe maître (AES-256). Le serveur et l\'équipe ne voient qu\'un bloc illisible, et le coffre de chacun n\'est envoyé qu\'à son propriétaire.',''))}
+ 
  ${sec('sync','Synchro & utilisation',row('Vérifier les changements des autres','Plus espacé = moins de requêtes. L\'app vérifie aussi en revenant sur l\'onglet.',sel('syncSec',[[10,'Toutes les 10 s'],[20,'Toutes les 20 s'],[60,'Toutes les minutes'],[300,'Toutes les 5 min'],[0,'Manuellement']],c.syncSec,'Fréquence'))
   +row('Garder une copie sur cet appareil','Ouverture instantanée et 0 lecture de base au démarrage. Désactivez sur un ordinateur partagé.',sw('cache',c.cache))
   +row('Resynchroniser','Recharge tout depuis le serveur.',`<button class="btn ghost sm" data-act="resync">Resynchroniser</button>`)
@@ -764,7 +711,7 @@ function shell(){const t=tab(),c=cfg(),late=c.modules.paiements?overdue().length
  <a class="nv ${t==='reglages'?'on':''}" href="#reglages" style="margin-top:8px">${ic('reglages')}Réglages</a><div class="syncdot" data-sync><i></i><span></span></div><div class="who">${esc(me)}</div></aside>
  <div style="flex:1;min-width:0"><div class="mtop"><div class="logo" style="padding:0">${LOGO(26)}${esc(c.appName)}</div><div class="row"><div class="syncdot" data-sync style="padding:0"><i></i><span></span></div><a class="ib" href="#reglages" aria-label="Réglages" style="background:var(--card);color:var(--ink)">${ic('reglages')}</a></div></div>
  <main id="view">${TABS[t][2]()}</main></div>
- <nav class="tabs" aria-label="Rubriques">${tabs.map(([k,[l,i]])=>`<a class="${t===k?'on':''}" href="#${k}">${ic(i)}${k==='motsdepasse'?'Coffre':l}</a>`).join('')}</nav></div>`}
+ <nav class="tabs" aria-label="Rubriques">${tabs.map(([k,[l,i]])=>`<a class="${t===k?'on':''}" href="#${k}">${ic(i)}${l}</a>`).join('')}</nav></div>`}
 function gate(){const demo=mode==='login';return `<div class="login"><section class="lhero"><div class="logo" style="padding:0;color:#fff"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M16 7.5a8.5 8.5 0 1 1-8.5 8.5" stroke="#141416" stroke-width="3.2" fill="none" stroke-linecap="round"/><circle cx="7.5" cy="16" r="2.4" fill="#2f6bff"/></svg>${esc(cfg().appName)}</div>
  <div style="display:flex;flex-direction:column;gap:28px"><div class="row lring" style="gap:16px;flex-wrap:nowrap"><svg width="110" height="110" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#2a2a2f" stroke-width="3.4"/><circle cx="20" cy="20" r="16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(-90 20 20)"/><circle cx="4" cy="20" r="2.4" fill="#2f6bff"/></svg>
  <div class="lstat"><span><i class="dot g"></i>Les tâches du jour, cochées en direct</span><span><i class="dot o"></i>Les clients en cours, en un coup d'œil</span><span><i class="dot r"></i>Les paiements à relancer, sans oubli</span></div></div>
@@ -785,14 +732,10 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 /* ---------- événements ---------- */
 const R=$('#root');
 R.addEventListener('submit',async e=>{const fid=e.target.id;
- if(fid==='v-create'||fid==='v-unlock'){e.preventDefault();if(V.busy)return;V.err='';
-  if(fid==='v-create'){const a=$('#vm1').value,b=$('#vm2').value;if(a.length<10){V.err='10 caractères minimum.';render();return}if(a!==b){V.err='Les deux mots de passe ne correspondent pas.';render();return}V.busy=true;render();try{await vCreate(a);toast('Coffre créé')}catch(_){V.err='Création impossible.'}}
-  else{const a=$('#vpw').value;V.busy=true;render();try{await vUnlock(a)}catch(_){V.err='Mot de passe maître incorrect.'}}
-  V.busy=false;render();return}
  if(fid!=='login-form')return;e.preventDefault();const v=($('#lem')?.value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast('Entrez un email valide');$('#lem')?.focus();return}
- try{localStorage.setItem('daily-demo-user',v)}catch(_){}me=v;mode='local';admin=true;await vaultId();loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData();autoCarry();render();loop()});
+ try{localStorage.setItem('daily-demo-user',v)}catch(_){}me=v;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData();autoCarry();render();loop()});
 R.addEventListener('click',e=>{
- const lo=e.target.closest('[data-logout]');if(lo){vLock();clearCache();if(mode==='local'){e.preventDefault();try{localStorage.removeItem('daily-demo-user')}catch(_){}me='';mode='login';render()}return}
+ const lo=e.target.closest('[data-logout]');if(lo){clearCache();if(mode==='local'){e.preventDefault();try{localStorage.removeItem('daily-demo-user')}catch(_){}me='';mode='login';render()}return}
  const j=e.target.closest('[data-jump]');if(j){e.preventDefault();document.getElementById(j.dataset.jump)?.scrollIntoView({behavior:'smooth'});return}
  const sw=e.target.closest('[data-cset]');if(sw){const k=sw.dataset.cset,v=sw.getAttribute('aria-checked')!=='true';setCfg({[k]:v});if(k==='cache'&&!v)clearCache();if(k==='cache'&&v)saveCache();return}
  const md=e.target.closest('[data-mod]');if(md){const c=cfg();setCfg({modules:Object.assign({},c.modules,{[md.dataset.mod]:md.getAttribute('aria-checked')!=='true'})});return}
@@ -801,10 +744,9 @@ R.addEventListener('click',e=>{
  const ac=e.target.closest('[data-accent]');if(ac){setCfg({accent:ac.dataset.accent});return}
  const ex=e.target.closest('[data-exp]');if(ex){doExport(ex.dataset.exp);return}
  const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,a=b.dataset.act;
- if(a.startsWith('v-')){const it=id&&V.data?(V.data.items||[]).find(x=>x.id===id):null;e.stopPropagation();
-  if(a==='v-new')vEdit();else if(a==='v-open')vEdit(id);else if(a==='v-lock')vLock();else if(a==='v-cat'){V.cat=b.dataset.v;render()}
-  else if(a==='v-eye'){V.show.has(id)?V.show.delete(id):V.show.add(id);render()}else if(a==='v-cu'&&it)copySecret(it.login||'','Identifiant');else if(a==='v-cp'&&it)copySecret(it.password||'','Mot de passe');
-  else if(a==='v-master')vMaster();else if(a==='v-export')vExport();return}
+ if(a.startsWith('v-')){const it=id?S.pw[id]:null;e.stopPropagation();
+  if(a==='v-new')vEdit();else if(a==='v-open')vEdit(id);
+  else if(a==='v-eye'){V.show.has(id)?V.show.delete(id):V.show.add(id);render()}else if(a==='v-cu'&&it)copyText(it.login||'','Identifiant');else if(a==='v-cp'&&it)copyText(it.password||'','Mot de passe');return}
  if(a==='open-week'){ui.wk=weekEnd(b.dataset.d)}
  else if(a==='day'){const n=+b.dataset.n;ui.day=n?stepRdv(ui.day||today(),n):today();render()}
  else if(a==='focus-add')document.querySelector(`[data-add="${ui.day}"]`)?.focus();
@@ -847,14 +789,14 @@ R.addEventListener('click',e=>{
  else if(a==='del-ex'){let n=0;COLS.forEach(c=>Object.keys(S[c]).forEach(k=>{if(k.startsWith('ex-')){remove(c,k);n++}}));render();toast(n?n+' exemples supprimés':'Aucun exemple à supprimer')}
 });
 R.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.add){e.preventDefault();addTask(e.target.dataset.add,e.target)}});
-R.addEventListener('input',e=>{if(e.target.id==='search'){ui.search=e.target.value;render()}else if(e.target.id==='vsearch'){V.search=e.target.value;render()}else if(e.target.id==='vm1'){const m=$('#vm1m');if(m)m.innerHTML=meter(e.target.value)}});
+R.addEventListener('input',e=>{if(e.target.id==='search'){ui.search=e.target.value;render()}else if(e.target.id==='vsearch'){V.search=e.target.value;render()}});
 R.addEventListener('keyup',e=>{if(e.target.id==='tpl')tplPos=e.target.selectionStart});
 R.addEventListener('mouseup',e=>{if(e.target.id==='tpl')tplPos=e.target.selectionStart});
 R.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.res){const tk=clone(S.tasks[d.res]);tk.result=t.value;save('tasks',d.res,tk);const p=pctOf(tk),el=t.parentNode.querySelector('.pct');el.className='pct '+pcls(p);el.textContent=p==null?'':p+'%'}
  else if(d.note)save('notes',d.note,{text:t.value});
  else if(d.rev)save('reviews',ui.wk,Object.assign(clone(S.reviews[ui.wk]),{[d.rev]:t.value}));
- else if(d.cin){const v=t.value,k=d.cin;setCfg({[k]:['goal','undoSec','payAhead','syncSec','vaultLock'].includes(k)?+v:k==='appName'?(v.trim()||'Daily'):v});if(k==='syncSec')loop()}
+ else if(d.cin){const v=t.value,k=d.cin;setCfg({[k]:['goal','undoSec','payAhead','syncSec'].includes(k)?+v:k==='appName'?(v.trim()||'Daily'):v});if(k==='syncSec')loop()}
  else if(d.cobj){const c=cfg();setCfg({[d.cobj]:Object.assign({},c[d.cobj],{[d.sub]:t.value.trim()||DEF[d.cobj][d.sub]})})}
  else if(d.li){const c=cfg(),arr=clone(c[d.li]);if(!arr[+d.i])return;arr[+d.i][d.p]=d.p==='label'?(t.value.trim()||arr[+d.i].label):t.value;setCfg({[d.li]:arr},true)}
  else if(d.kf){const k=clone(S.cats[ui.cat]);k[d.kf]=t.value;save('cats',ui.cat,k);if(d.kf==='name'){const l=document.querySelector(`[data-catlabel="${CSS.escape(ui.cat)}"]`);if(l)l.textContent=t.value}}
@@ -863,9 +805,9 @@ R.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   save('cats',ui.cat,k);if(d.sf==='name'){const l=document.querySelector(`[data-sallabel="${CSS.escape(d.sid)}"]`);if(l)l.textContent=t.value;const v=$('#vch');if(v)v.innerHTML=vchips(k.salons)}}
 });
 /* ---------- démarrage : copie locale d'abord (instantané), puis seulement les changements ---------- */
-(async()=>{const cached=loadCache();if(cached){mode='api';me=cached.me||'';await vaultId()}applyTheme();render();
- try{const u=await api('GET','me');if(cached&&u.email!==cached.me){COLS.forEach(c=>S[c]={});rev=0}me=u.email;admin=!!u.admin;mode='api';await vaultId();await sync(!cached||rev===0)}
- catch(e){if(mode==='gate')return;if(cached){setSync('off')}else{let u='';try{u=localStorage.getItem('daily-demo-user')||''}catch(_){}if(!u){mode='login';render();return}me=u;mode='local';admin=true;await vaultId();loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData()}}
+(async()=>{const cached=loadCache();if(cached){mode='api';me=cached.me||''}applyTheme();render();
+ try{const u=await api('GET','me');if(cached&&u.email!==cached.me){COLS.forEach(c=>S[c]={});rev=0}me=u.email;admin=!!u.admin;mode='api';await sync(!cached||rev===0)}
+ catch(e){if(mode==='gate')return;if(cached){setSync('off')}else{let u='';try{u=localStorage.getItem('daily-demo-user')||''}catch(_){}if(!u){mode='login';render();return}me=u;mode='local';admin=true;loadLocal();if(!Object.keys(S.tasks).length&&!Object.keys(S.clients).length)demoData()}}
  applyTheme();autoCarry();render();loop();
 })();
 }
