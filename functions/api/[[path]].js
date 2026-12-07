@@ -9,7 +9,7 @@
 //
 // Sécurité, deux modes :
 // - Cloudflare Access configuré (ACCESS_AUD renseigné) : chaque requête doit porter un jeton Access valide.
-// - Sinon : mot de passe d'équipe. Créé à la première visite, stocké haché (PBKDF2-SHA256) dans D1,
+// - Sinon : code d'équipe à 4 chiffres. Créé à la première visite, stocké haché (PBKDF2-SHA256) dans D1,
 //   puis session par cookie signé (HMAC-SHA256, HttpOnly, Secure). Essais limités contre le forçage.
 // ADMIN_EMAILS (facultatif) limite les opérations lourdes.
 
@@ -97,7 +97,12 @@ async function issueSession(env, name) {
   return setCookie(`${p}.${await hmac(a.key, p)}`, SESSION_DAYS * 86400);
 }
 const cleanName = (n) => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-const MAX_FAILS = 8, LOCK_MIN = 15;
+// Code à 4 chiffres : 10 000 possibilités, donc blocage dur. 5 erreurs = 1 h de blocage,
+// puis la durée double à chaque nouveau blocage (2 h, 4 h… jusqu'à 24 h). Remis à zéro dès qu'un code juste passe.
+const MAX_FAILS = 5, LOCK_BASE_MIN = 60, LOCK_MAX_MIN = 24 * 60;
+const isCode = (c) => /^\d{4}$/.test(c);
+const lockMin = (level) => Math.min(LOCK_MAX_MIN, LOCK_BASE_MIN * 2 ** level);
+const lockText = (min) => min >= 60 ? `${Math.round(min / 60)} h` : `${min} min`;
 
 async function authRoutes(route, m, request, env) {
   const DB = env.DB;
@@ -114,7 +119,7 @@ async function authRoutes(route, m, request, env) {
     const a = await authTable(DB);
     if (a.hash) return json({ error: 'Le mot de passe existe déjà.' }, 409);
     if (!name) return json({ error: 'Indiquez votre prénom.' }, 400);
-    if (pw.length < 8) return json({ error: '8 caractères minimum.' }, 400);
+    if (!isCode(pw)) return json({ error: 'Le code doit faire 4 chiffres.' }, 400);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const key = hex(crypto.getRandomValues(new Uint8Array(32)));
     // INSERT OR IGNORE : si deux personnes créent en même temps, seule la première compte.
@@ -126,14 +131,16 @@ async function authRoutes(route, m, request, env) {
   if (route === 'auth/login' && m === 'POST') {
     const a = await authTable(DB);
     if (!a.hash) return json({ error: 'setup' }, 409);
-    const f = JSON.parse(a.fails || '{"n":0,"t":0}'), now = Date.now();
-    if (f.n >= MAX_FAILS && now - f.t < LOCK_MIN * 60000) return json({ error: `Trop d'essais. Réessayez dans ${LOCK_MIN} minutes.` }, 429);
+    const f = JSON.parse(a.fails || '{"n":0,"t":0,"l":0}'), now = Date.now();
+    if (f.until && now < f.until) return json({ error: `Trop d'essais. Réessayez dans ${lockText(Math.ceil((f.until - now) / 60000))}.` }, 429);
     if (!name) return json({ error: 'Indiquez votre prénom.' }, 400);
     const [saltHex, h] = a.hash.split(':');
     if (!same(await pwHash(pw, unhex(saltHex)), h)) {
-      const n = now - f.t < LOCK_MIN * 60000 ? f.n + 1 : 1;
-      await DB.prepare("INSERT OR REPLACE INTO auth (k, v) VALUES ('fails', ?1)").bind(JSON.stringify({ n, t: now })).run();
-      return json({ error: 'Mot de passe incorrect.' }, 401);
+      const n = (f.n || 0) + 1, l = f.l || 0;
+      const nf = n >= MAX_FAILS ? { n: 0, t: now, l: l + 1, until: now + lockMin(l) * 60000 } : { n, t: now, l };
+      await DB.prepare("INSERT OR REPLACE INTO auth (k, v) VALUES ('fails', ?1)").bind(JSON.stringify(nf)).run();
+      if (nf.until) return json({ error: `Code incorrect. Trop d'essais : réessayez dans ${lockText(lockMin(l))}.` }, 429);
+      return json({ error: `Code incorrect. ${MAX_FAILS - n} essai${MAX_FAILS - n > 1 ? 's' : ''} avant blocage.` }, 401);
     }
     if (a.fails) await DB.prepare("DELETE FROM auth WHERE k = 'fails'").run();
     return new Response('{"ok":true}', { headers: { 'content-type': 'application/json', 'set-cookie': await issueSession(env, name) } });
@@ -145,8 +152,8 @@ async function authRoutes(route, m, request, env) {
     let who; try { who = await sessionUser(request, env); } catch (_) { return json({ error: 'unauthorized' }, 401); }
     const a = await authTable(DB);
     const [saltHex, h] = a.hash.split(':');
-    if (!same(await pwHash(String(body.current || ''), unhex(saltHex)), h)) return json({ error: 'Mot de passe actuel incorrect.' }, 401);
-    if (pw.length < 8) return json({ error: '8 caractères minimum.' }, 400);
+    if (!same(await pwHash(String(body.current || ''), unhex(saltHex)), h)) return json({ error: 'Code actuel incorrect.' }, 401);
+    if (!isCode(pw)) return json({ error: 'Le code doit faire 4 chiffres.' }, 400);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     // Nouvelle clé de session : tous les appareils devront se reconnecter avec le nouveau mot de passe.
     await DB.batch([

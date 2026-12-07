@@ -583,15 +583,15 @@ function vEdit(id){const x=id&&S.pw[id],e=Object.assign({name:'',url:'',login:''
  const del=o.querySelector('#ve-del');if(del)del.onclick=()=>{const old=S.pw[nid];remove('pw',nid);V.show.delete(nid);closeSheet(o);toast('Compte supprimé',()=>{save('pw',nid,old);render()})};
  f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),n={updated:Date.now()};['name','url','login','password','note'].forEach(k=>{const v=String(fd.get(k)||'');if(v.trim())n[k]=k==='password'?v:v.trim()});
   if(!n.name){toast('Indiquez un titre');return}save('pw',nid,n);closeSheet(o);toast('Compte enregistré')}}
-function teamPw(){const o=sheet(`<div class="ph"><h2>Mot de passe de l'équipe</h2><button class="btn sm ghost" data-close>Annuler</button></div>
- <form id="tp-form" class="grp2" autocomplete="off"><label class="lb" for="tp0">Mot de passe actuel</label><input id="tp0" class="f" type="password" autocomplete="current-password" required>
- <label class="lb" for="tp1">Nouveau (8 caractères min.)</label><input id="tp1" class="f" type="password" autocomplete="new-password" required>
- <label class="lb" for="tp2">Confirmer</label><input id="tp2" class="f" type="password" autocomplete="new-password" required>
+function teamPw(){const o=sheet(`<div class="ph"><h2>Code de l'équipe</h2><button class="btn sm ghost" data-close>Annuler</button></div>
+ <form id="tp-form" class="grp2" autocomplete="off"><label class="lb" for="tp0">Code actuel</label><input id="tp0" class="f" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required>
+ <label class="lb" for="tp1">Nouveau code (4 chiffres)</label><input id="tp1" class="f" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required>
+ <label class="lb" for="tp2">Retapez le nouveau code</label><input id="tp2" class="f" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required>
  <button class="btn" type="submit" style="width:100%;height:46px;justify-content:center;margin-top:14px">Changer</button></form>`);
  o.querySelector('#tp-form').onsubmit=async ev=>{ev.preventDefault();const a=o.querySelector('#tp0').value,b=o.querySelector('#tp1').value,c=o.querySelector('#tp2').value;
-  if(b.length<8){toast('8 caractères minimum');return}if(b!==c){toast('Les deux mots de passe ne correspondent pas');return}
+  if(!/^\d{4}$/.test(b)){toast('Le code doit faire 4 chiffres');return}if(b!==c){toast('Les deux codes ne correspondent pas');return}
   try{const r=await fetch('/api/auth/change',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({current:a,password:b})});const d=await r.json().catch(()=>({}));
-   if(!r.ok){toast(d.error||'Échec');return}closeSheet(o);toast('Mot de passe changé')}catch(_){toast('Échec : réseau')}}}
+   if(!r.ok){toast(d.error||'Échec');return}closeSheet(o);toast('Code changé')}catch(_){toast('Échec : réseau')}}}
 /* ================= EXPORT / IMPORT ================= */
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
 const stamp=()=>today()+'_'+new Date().toTimeString().slice(0,5).replace(':','h');
@@ -691,7 +691,7 @@ function vReglages(){const c=cfg(),W=['L','M','M','J','V','S','D'],WI=[1,2,3,4,5
   <button class="xbtn" data-act="import">${ic('ul',18)}<b>Importer une sauvegarde</b><span>Fusionner ou tout remplacer</span></button></div>
   <div class="sr"><div class="l">Exporter un seul tableau (CSV)</div><div class="row" style="flex:none">${[['taches','Tâches'],['clients','Clients'],['missions','Missions'],['paiements','Paiements'],['echeances','Échéances'],['process','Process'],['notes_rdv','Notes'],['recaps','Récaps']].map(([k,l])=>`<button class="btn ghost sm" data-exp="${k}">${l}</button>`).join('')}</div></div>
   ${row('Supprimer les exemples','Retire les fiches, tâches et paiements d\'exemple.','<button class="btn dng sm" data-act="del-ex">Supprimer</button>')}`)}
- ${sec('compte','Compte',(mode==='api'&&via==='password'?row('Mot de passe de l\'équipe','Le changer déconnecte tous les autres appareils.','<button class="btn ghost sm" data-act="team-pw">Changer</button>'):'')+row('Connecté',esc(me||'—')+(mode==='local'?' · aperçu, données dans ce navigateur':'')+(admin&&mode==='api'?' · administrateur':''),'<a class="btn ghost sm" href="/cdn-cgi/access/logout" data-logout style="text-decoration:none">Se déconnecter</a>')
+ ${sec('compte','Compte',(mode==='api'&&via==='password'?row('Code de l\'équipe','Le changer déconnecte tous les autres appareils.','<button class="btn ghost sm" data-act="team-pw">Changer</button>'):'')+row('Connecté',esc(me||'—')+(mode==='local'?' · aperçu, données dans ce navigateur':'')+(admin&&mode==='api'?' · administrateur':''),'<a class="btn ghost sm" href="/cdn-cgi/access/logout" data-logout style="text-decoration:none">Se déconnecter</a>')
   +row('Vider la copie de cet appareil','Les données restent sur le serveur.','<button class="btn ghost sm" data-act="clear-cache">Vider</button>'))}
  </div></div>`}
 async function showStats(){const box=$('#stats');if(!box)return;if(mode!=='api'){const b=new Blob([JSON.stringify(S)]).size;box.innerHTML=`<p style="font-size:14px;color:var(--mut)">Mode démo : ${(b/1024).toFixed(1)} Ko sur cet appareil.</p>`;return}
@@ -739,10 +739,10 @@ function gate(){const demo=mode==='login';return `<div class="login"><section cl
  :!gst?`<form novalidate><h2>Connexion</h2><p style="margin:0;color:var(--mut)">Chargement…</p>`
  :gst.mode==='access'?`<form novalidate><h2>Session expirée</h2><p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">Pour votre sécurité, reconnectez-vous.</p><a class="btn" href="/" style="height:48px;justify-content:center;text-decoration:none">Se reconnecter</a>`
  :`<form id="pw-form" novalidate><h2>${gst.setup?'Connexion':'Bienvenue'}</h2>
- <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">${gst.setup?'Entrez le mot de passe de l\'équipe. Vous resterez connecté sur cet appareil.':'Première ouverture : choisissez le mot de passe que toute l\'équipe utilisera pour entrer.'}</p>
+ <p style="margin:0 0 6px;font-size:16px;color:var(--mut);line-height:1.45">${gst.setup?'Entrez le code de l\'équipe. Vous resterez connecté sur cet appareil.':'Première ouverture : choisissez le code à 4 chiffres que toute l\'équipe utilisera pour entrer.'}</p>
  <label class="lb" for="gname" style="margin:0">Votre prénom</label><input id="gname" class="f" autocomplete="given-name" value="${esc(gname||(()=>{try{return localStorage.getItem('daily-name')||''}catch(_){return ''}})())}" required>
- <label class="lb" for="gpw" style="margin:0">${gst.setup?'Mot de passe de l\'équipe':'Nouveau mot de passe (8 caractères min.)'}</label><input id="gpw" class="f" type="password" autocomplete="${gst.setup?'current-password':'new-password'}" required>
- ${gst.setup?'':`<label class="lb" for="gpw2" style="margin:0">Confirmer</label><input id="gpw2" class="f" type="password" autocomplete="new-password" required>`}
+ <label class="lb" for="gpw" style="margin:0">${gst.setup?'Code à 4 chiffres':'Choisissez un code à 4 chiffres'}</label><input id="gpw" class="f" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="font-size:24px;letter-spacing:.5em;text-align:center" required>
+ ${gst.setup?'':`<label class="lb" for="gpw2" style="margin:0">Retapez le code</label><input id="gpw2" class="f" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="font-size:24px;letter-spacing:.5em;text-align:center" required>`}
  ${gerr?`<div class="pct r" style="text-align:left">${esc(gerr)}</div>`:''}
  <button class="btn" type="submit" style="height:48px;justify-content:center" ${gbusy?'disabled':''}>${gbusy?'Un instant…':gst.setup?'Entrer':'Créer et entrer'}</button>`}
  </form></main></div>`}
@@ -756,7 +756,7 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 const R=$('#root');
 R.addEventListener('submit',async e=>{const fid=e.target.id;
  if(fid==='pw-form'){e.preventDefault();if(gbusy)return;const name=($('#gname')?.value||'').trim(),pw=$('#gpw')?.value||'';gerr='';gname=name;
-  if(!name){gerr='Indiquez votre prénom.'}else if(!gst.setup&&pw.length<8){gerr='8 caractères minimum.'}else if(!gst.setup&&pw!==($('#gpw2')?.value||'')){gerr='Les deux mots de passe ne correspondent pas.'}
+  if(!name){gerr='Indiquez votre prénom.'}else if(!/^\d{4}$/.test(pw)){gerr='Le code doit faire 4 chiffres.'}else if(!gst.setup&&pw!==($('#gpw2')?.value||'')){gerr='Les deux codes ne correspondent pas.'}
   if(gerr){render();return}gbusy=true;render();
   try{const r=await fetch('/api/auth/'+(gst.setup?'login':'setup'),{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({name,password:pw})});
    const d=await r.json().catch(()=>({}));if(r.ok){try{localStorage.setItem('daily-name',name)}catch(_){}location.reload();return}
