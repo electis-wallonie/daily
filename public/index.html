@@ -300,7 +300,7 @@ const DEF={appName:'Daily',team:'',home:'jour',modules:{semaine:true,clients:tru
  goal:100,units:'appels, €, posts, rdv, devis',
  kinds:[{id:'prospect',label:'Prospect'},{id:'client',label:'Client'}],fields:[],
  labels:{invalide:'Invalide',attente:'En attente',valide:'Validé'},colorRule:'worst',autoValidate:true,undoSec:5,
- currency:'EUR',payAhead:3,payLabels:{attente:'En attente',paye:'Payé',invalide:'Invalide'},
+ currency:'EUR',payAhead:3,payLabels:{attente:'En attente',paye:'Payé',invalide:'Retard'},
  theme:'auto',accent:'#2f6bff',density:'comfort',syncSec:20,cache:true};
 const OBJ=['modules','colLabels','labels','payLabels'];
 function cfg(){const raw=S.config.main||{},c=Object.assign({},DEF,raw);OBJ.forEach(k=>c[k]=Object.assign({},DEF[k],raw[k]));
@@ -376,12 +376,12 @@ function occFor(p,m){const first=p.mode==='range'?p.start:p.date;if(!first)retur
  if(d<0||d%ev||(p.until&&m>p.until))return null;const [y,mo]=m.split('-').map(Number),dim=new Date(y,mo,0).getDate();
  const s=m+'-'+pad(Math.min(pd(first).getDate(),dim));return{key:m,start:s,end:addD(s,Math.round((pd(last)-pd(first))/864e5))}}
 const occSt=(p,o)=>(p.occ&&p.occ[o.key])||'attente';
-function occState(p,o){const st=occSt(p,o),t=today();if(st!=='attente')return st;return t>o.end?'retard':t>=addD(o.start,-cfg().payAhead)?'maintenant':'avenir'}
+function occState(p,o){const st=occSt(p,o),t=today();if(st==='invalide')return 'retard';if(st!=='attente')return st;return t>o.end?'retard':t>=addD(o.start,-cfg().payAhead)?'maintenant':'avenir'}
 const occsIn=m=>Object.entries(S.pays).map(([id,p])=>{const o=occFor(p,m);return o&&{id,p,o}}).filter(Boolean).sort((a,b)=>a.o.start<b.o.start?-1:1);
 function overdue(){const cur=ym(today()),r=[];for(let i=-12;i<=0;i++)occsIn(addM(cur,i)).forEach(x=>{if(occState(x.p,x.o)==='retard')r.push(x)});return r}
 const dueSoon=()=>[0,1].flatMap(i=>occsIn(addM(ym(today()),i))).filter(x=>occState(x.p,x.o)==='maintenant');
 function rangeTxt(o){const a=pd(o.start),b=pd(o.end),mo={month:'short'};if(o.start===o.end)return a.getDate()+' '+a.toLocaleDateString('fr-FR',mo);return a.getMonth()===b.getMonth()?a.getDate()+'–'+b.getDate()+' '+b.toLocaleDateString('fr-FR',mo):a.getDate()+' '+a.toLocaleDateString('fr-FR',mo)+' – '+b.getDate()+' '+b.toLocaleDateString('fr-FR',mo)}
-const PL=k=>cfg().payLabels[k]||k;
+const PL=k=>{const v=cfg().payLabels[k];return k==='invalide'&&(!v||v==='Invalide')?'Retard':v||k};
 /* ================= JOURNÉE ================= */
 function taskRow(id,t){const p=pctOf(t);
  return `<div class="tk ${t.done?'done':''} ${t.tag||''}"><button class="ck" data-act="tk-toggle" data-id="${esc(id)}" aria-label="${t.done?'Marquer à faire':'Marquer fait'}">${t.done?ic('check',14,';stroke-width:2.6'):''}</button>
@@ -498,7 +498,7 @@ function payRow({id,p,o}){const s=occState(p,o),st=occSt(p,o),c=S.clients[p.clie
  <span class="amt">${esc(eur(p.amount))}</span><div class="seg st pst">${PST.map(([v,col])=>`<button data-act="pay-st" data-id="${esc(id)}" data-k="${esc(o.key)}" data-v="${v}" class="${col} ${st===v?'on':''}">${esc(PL(v))}</button>`).join('')}</div>
  <button class="ib del" data-act="pay-del" data-id="${esc(id)}" aria-label="Supprimer">${ic('trash',18)}</button></div>`}
 function vPay(){if(!ui.pm)ui.pm=ym(today());const list=occsIn(ui.pm),od=overdue().filter(x=>ym(x.o.start)<ui.pm),sum=a=>a.reduce((t,x)=>t+(+x.p.amount||0),0);
- const att=list.filter(x=>occSt(x.p,x.o)!=='invalide'),paid=list.filter(x=>occSt(x.p,x.o)==='paye'),late=list.filter(x=>occState(x.p,x.o)==='retard'),waiting=att.filter(x=>occSt(x.p,x.o)==='attente'&&occState(x.p,x.o)!=='retard'),tot=sum(att)||1;
+ const att=list,paid=list.filter(x=>occSt(x.p,x.o)==='paye'),late=list.filter(x=>occState(x.p,x.o)==='retard'),waiting=att.filter(x=>occSt(x.p,x.o)==='attente'&&occState(x.p,x.o)!=='retard'),tot=sum(att)||1;
  return `<div class="top"><div><div class="eyebrow">Ce que les clients nous doivent</div><h1>À payer</h1></div>
  <div class="row"><div class="step"><button data-act="pay-m" data-n="-1" aria-label="Mois précédent">‹</button><button data-act="pay-m" data-n="0" style="text-transform:capitalize">${esc(mLabel(ui.pm))}</button><button data-act="pay-m" data-n="1" aria-label="Mois suivant">›</button></div><button class="btn" data-act="pay-new">${ic('plus',18)}Paiement</button></div></div>
  <section class="card" style="margin-bottom:16px"><div class="row" style="align-items:baseline"><span class="big">${esc(eur(sum(paid))||eur(0))}</span><span style="color:var(--mut)">encaissés sur ${esc(eur(sum(att))||eur(0))} attendus</span></div>
